@@ -717,6 +717,7 @@ function updatePlatforms(dt) {   // 아래로 내려가다가 바닥 뼈에 닿�
 // 5) 파랑 영혼: 아래로 내려가는 발판 → 바닥 뼈 14.7초 + 좌우로 오가는 주황 뼈
 // 6) 보라 영혼: 가로 블래스터만 21.3초 → 0.5초 뒤 마지막 가로 블래스터
 // 7) 노랑 영혼: 위에서 내려오는 뼈 10.4초 (쏘면 파랑/주황으로)
+// 8) 1초 뒤 7) → 1) 순서로 거꾸로 한 번 더 (초록 방패는 솟는 뼈 7번 뒤에)
 let opn = null;
 function startOpening() {
   const prevSoul = soulMode;
@@ -761,7 +762,7 @@ function spinState(s) {   // s: 회전 블래스터가 나타난 뒤 시간
   return { ang, firing: u >= 0 && u < t4, orange: u >= t3, u, t1, t3, t4 };
 }
 function openSpin() {
-  bones.length = 0; setSoul('red'); gdir = 0; opn.spin = { s: 0 };
+  bones.length = 0; opn.fly = null; setSoul('red'); gdir = 0; opn.spin = { s: 0 };   // fly: 역순에서는 하늘 영혼의 뼈가 남아 있을 수 있다
   const a = Math.PI / 8, d = 46;                                               // 광선 두 개 사이의 틈에서 시작
   heart.x = IN.x + IN.w / 2 + Math.cos(a) * d - HW / 2; heart.y = IN.y + IN.h / 2 + Math.sin(a) * d - HH / 2;
   sfx('charge');
@@ -931,12 +932,12 @@ function openSpear() {
   spears.push({ dir, pos: (dir === 1 || dir === 3) ? IN.w / 2 : IN.h / 2 }); sfx('bone');
 }
 // 오프닝 공격의 부분들. 각 함수는 시작 시각 T0 부터의 시간표를 만들고, 그 부분이 끝나는 시각을 돌려준다.
-function riseSection(T0, withGreen) {   // 솟는 뼈 13번 (withGreen: 6번 뒤에 초록 방패 구간을 끼워 넣는다)
+function riseSection(T0, greenAt) {   // 솟는 뼈 13번 (greenAt: 몇 번 뒤에 초록 방패 구간을 끼워 넣나. 0 이면 넣지 않는다)
   let T = T0, prev = 0;                                            // 처음에는 아래가 바닥
   for (let i = 0; i < RISE_COUNT; i++) {
     const d = Math.floor(Math.random() * 4);                       // 0 아래, 1 왼쪽, 2 위, 3 오른쪽
     let turn = d !== prev;
-    if (withGreen && i === GREEN_AFTER) {   // 6번 피한 뒤: 초록 영혼으로 창을 막고, 끝나자마자 파랑으로 돌아온다
+    if (greenAt && i === greenAt) {   // greenAt 번 피한 뒤: 초록 영혼으로 창을 막고, 끝나자마자 파랑으로 돌아온다
       const back = greenSection(T + 0.75);
       OPEN_EVENTS.push([back, () => { setSoul('blue'); openGravity(d); }]);
       T = back + 0.75; turn = false;
@@ -953,7 +954,7 @@ function greenSection(G) {   // 초록 방패: 사방에서 오는 창 막기
   return G + GREEN_T;
 }
 function pairSection(B) {   // 천장·바닥 뼈 + 파란 뼈
-  OPEN_EVENTS.push([B, () => { bones.length = 0; openGravity(0); }]);
+  OPEN_EVENTS.push([B, () => { bones.length = 0; opn.spin = null; setSoul('blue'); openGravity(0); }]);   // 역순에서는 회전 블래스터(빨강) 뒤에 온다
   PAIR_FLOOR.forEach((hf, i) => {
     const at = B + 0.7 + i * PAIR_EVERY;
     OPEN_EVENTS.push([at, () => {
@@ -998,7 +999,7 @@ function yellowSection(G) {   // 노랑 사격
 }
 // 연습에서 고를 수 있는 부분들 (번호 키 1~8, 9 는 처음부터 끝까지)
 const PARTS = {
-  p1: { name: '① 솟는 뼈', build: () => riseSection(1.5, false) + 0.8 },
+  p1: { name: '① 솟는 뼈', build: () => riseSection(1.5, 0) + 0.8 },
   p2: { name: '② 초록 방패', build: () => greenSection(0.05) },
   p3: { name: '③ 천장·바닥 뼈', build: () => pairSection(0.6) },
   p4: { name: '④ 회전 블래스터', build: () => spinSection(0.05) },
@@ -1007,8 +1008,10 @@ const PARTS = {
   p7: { name: '⑦ 보라 블래스터', build: () => purpleSection(0.05) },
   p8: { name: '⑧ 노랑 사격', build: () => yellowSection(0.05) },
   all: { name: '⑨ 오프닝 전체', build: () => {
-    const a = riseSection(1.5, true), b = pairSection(a + 1.1), c = spinSection(b), d = skySection(c), e = floorSection(d), f = purpleSection(e + 0.5);
-    return yellowSection(f);
+    const a = riseSection(1.5, GREEN_AFTER), b = pairSection(a + 1.1), c = spinSection(b), d = skySection(c), e = floorSection(d), f = purpleSection(e + 0.5), g = yellowSection(f);
+    // 한 번 다 끝나면 1초 쉬고 역순으로 한 번 더: 노랑 → 보라 → 발판 → 하늘 → 회전 블래스터 → 천장·바닥 → 솟는 뼈(7번 → 초록 방패 → 6번)
+    const h = yellowSection(g + 1), i = purpleSection(h), j = floorSection(i + 0.3), k = skySection(j), l = spinSection(k), m = pairSection(l);
+    return riseSection(m + 1.1, RISE_COUNT - GREEN_AFTER) + 0.8;
   } },
 };
 const PART_IDS = Object.keys(PARTS);
