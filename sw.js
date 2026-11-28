@@ -1,5 +1,5 @@
 // 인터넷이 되면 항상 새 파일을 받고, 안 되면 저장해 둔 파일로 실행한다
-const CACHE = 'sans-5d04c788ed';
+const CACHE = 'sans-8f8838fa60';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));

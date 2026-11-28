@@ -377,6 +377,8 @@ const SOUNDS = {   // [같은 소리를 다시 낼 수 있는 최소 간격(초)
   text:   [0.07, c => tone(c, 440, 0, 0.025, 'square', 0.04)],                                                                // 설명 글자
   jump:   [0.1,  c => tone(c, 300, 480, 0.06, 'triangle', 0.07)],                                                             // 파란 하트 점프
   soul:   [0.1,  c => { tone(c, 380, 900, 0.14, 'triangle', 0.15); }],                                                        // 영혼 색 바뀜
+  crack:  [0.2,  c => { noise(c, 0.08, 0.2, 'highpass', 2500); tone(c, 700, 200, 0.09, 'square', 0.12); }],                   // 게임 오버: 하트에 금이 감
+  shatter:[0.4,  c => { noise(c, 0.45, 0.2, 'highpass', 3000); [1320, 990, 740, 550].forEach((f, i) => tone(c, f, 0, 0.09, 'triangle', 0.09, i * 0.05)); }],   // 게임 오버: 하트가 부서짐
   eye:    [0.5,  c => { tone(c, 520, 1500, 0.45, 'sine', 0.16); tone(c, 784, 2200, 0.45, 'triangle', 0.08, 0.05); }],        // 눈이 빛남
 };
 const sfxLast = {};
@@ -420,6 +422,7 @@ addEventListener('keydown', e => {
   if (state === 'result' || state === 'rank') { if (k === 'escape') closePanel(); return; }
   if (MOVE_KEYS.includes(k)) e.preventDefault();
   if (!e.repeat && k === 'm') { toggleSound(); return; }
+  if (state === 'over') { if (!e.repeat) overKey(k); keys.add(k); return; }
   if (state === 'intro') {   // Z/Enter/X/스페이스: 건너뛰고 전투로, Esc: 제목으로
     if (!e.repeat) { if (k === 'escape') goTitle(); else if (k === 'z' || k === 'enter' || k === 'x' || k === ' ') endIntro(); }
     return;
@@ -1306,6 +1309,7 @@ function update(dt) {
   boxT = state === 'enemy' ? Math.min(1, boxT + dt * 6) : Math.max(0, boxT - dt * 6);
   if (state === 'intro') { introT += dt; if (introT >= INTRO_T) endIntro(); }
   if (state === 'hall') updateHall(dt);
+  if (state === 'over') updateGameOver(dt);
   if (state === 'speech') {
     if (!sayEye && sayPages[sayI] !== undefined && sayShown < sayPages[sayI].length) sfx('talk');
     sayShown += dt * 30;
@@ -1534,7 +1538,7 @@ function onKey(k) {
 // 마우스: 버튼 위에 올리면 선택, 클릭하면 확인
 function canvasPos(e) {
   const r = cv.getBoundingClientRect();
-  const scene = state === 'intro' || state === 'hall' || state === 'title' || state === 'start' || state === 'rank';
+  const scene = state === 'intro' || state === 'hall' || state === 'title' || state === 'start' || state === 'rank' || state === 'over';
   return [(e.clientX - r.left) * cv.width / r.width + (scene ? 0 : view.x), (e.clientY - r.top) * cv.height / r.height + (scene ? 0 : view.y)];
 }
 function btnAt(x, y) {
@@ -1546,6 +1550,7 @@ const TITLE_Y = [290, 342, 394], TITLE_W = 150, TITLE_H = 36;
 const titleAt = (x, y) => TITLE_Y.findIndex(ty => x >= (SW - TITLE_W) / 2 && x <= (SW + TITLE_W) / 2 && y >= ty && y <= ty + TITLE_H);
 cv.addEventListener('mousemove', e => {
   if (state === 'title') { const [mx, my] = canvasPos(e), i = titleAt(mx - SCN_X, my - SCN_Y); if (i >= 0) titleIdx = i; return; }
+  if (state === 'over') { const [mx, my] = canvasPos(e), i = overAt(mx - SCN_X, my - SCN_Y); if (i >= 0) over.i = i; return; }
   if (state === 'pick') { const i = pickAt(...canvasPos(e)); if (i >= 0) pickIdx = i; return; }
   if (state !== 'menu') return;
   const i = btnAt(...canvasPos(e)); if (i >= 0) menuIdx = i;
@@ -1553,6 +1558,7 @@ cv.addEventListener('mousemove', e => {
 cv.addEventListener('click', e => {
   const [x, y] = canvasPos(e);
   if (state === 'intro') { endIntro(); return; }
+  if (state === 'over') { overClick(x - SCN_X, y - SCN_Y); return; }
   if (state === 'speech') { sayAdvance(); return; }
   if (state === 'pick') { const i = pickAt(x, y); if (i >= 0) { pickIdx = i; confirmPick(); } return; }
   if (state === 'title') { const i = titleAt(x - SCN_X, y - SCN_Y); if (i >= 0) { titleIdx = i; confirmTitle(); } return; }
@@ -2419,7 +2425,7 @@ function drawTitle() {
 let view = { x: 0, y: 0, w: CW, h: CH, zoom: false };
 function viewNow() {
   if (!TOUCH) return { x: 0, y: 0, w: CW, h: CH, zoom: false };
-  if (state === 'intro' || state === 'hall' || state === 'title' || state === 'start' || state === 'rank') return { x: 0, y: 0, w: SW, h: SH, zoom: false };
+  if (state === 'intro' || state === 'hall' || state === 'title' || state === 'start' || state === 'rank' || state === 'over') return { x: 0, y: 0, w: SW, h: SH, zoom: false };
   if (state === 'enemy' || state === 'pick') return { x: 182, y: 205, w: 320, h: 385, zoom: true };
   return { x: 42, y: 180, w: 608, h: 418, zoom: false };
 }
@@ -2434,12 +2440,12 @@ function draw() {
   g0.setTransform(1, 0, 0, 1, 0, 0);
   g0.fillStyle = '#000';
   g0.fillRect(0, 0, CW, CH);
-  const scene = state === 'intro' || state === 'hall' || state === 'title' || state === 'start' || state === 'rank';
+  const scene = state === 'intro' || state === 'hall' || state === 'title' || state === 'start' || state === 'rank' || state === 'over';
   if (!scene) g0.setTransform(1, 0, 0, 1, -view.x, -view.y);
   g0.imageSmoothingEnabled = false;
-  if (state === 'intro' || state === 'hall' || state === 'title' || state === 'start' || state === 'rank') {   // 이 장면들은 화면 가운데 360×504 자리에
+  if (scene) {   // 이 장면들은 화면 가운데 360×504 자리에
     g0.save(); g0.translate(SCN_X, SCN_Y);
-    if (state === 'intro') drawIntro(); else if (state === 'hall') drawHall(); else if (state !== 'rank') drawTitle();
+    if (state === 'intro') drawIntro(); else if (state === 'hall') drawHall(); else if (state === 'over') drawGameOver(); else if (state !== 'rank') drawTitle();
     g0.restore(); return;
   }
 
@@ -2565,20 +2571,105 @@ function streakEnd() {   // 연습을 그만두면 이번의 최고 연속 기�
   if (n > 0) openResultPanel('연습 기록', label + ' · 죽지 않고 최고 ' + n + '회 연속', board, { count: n }, () => toMenu());
 }
 function updateRun(dt) {
-  if (redo) {   // 죽으면 하던 공격을 처음부터 다시 (연습의 연속 횟수도 0부터)
+  if (redo) {   // 연습: 죽으면 하던 공격을 처음부터 다시 (연속 횟수도 0부터)
     redo = false;
-    if (state === 'enemy') { if (practice) streak = 0; startPart(openPart); hp = MAXHP; diedT = 1.2; }
+    if (state === 'enemy') {
+      if (practice) { streak = 0; startPart(openPart); hp = MAXHP; diedT = 1.2; }
+      else startGameOver(null);   // 시작(본 전투): 게임 오버 화면
+    }
   }
   if (!run || !run.active) return;
   if (state === 'enemy') run.t += dt;
   if (run.over) {            // 버티기: HP 0 → 끝
-    const r = run; run = null; endEnemy();
-    openResultPanel('여기까지', r.t.toFixed(1) + '초 버텼어요', 'survive', { cleared: 0, hp: 0, time: +r.t.toFixed(1) }, () => goTitle());
+    const r = run; run = null; startGameOver(+r.t.toFixed(1));   // 기록 창은 게임 오버 화면에서 '계속하기'를 누르면 뜬다
   } else if (run.cleared) {  // 오프닝을 끝까지 → 기록하고 전투는 계속
     const r = run; run = null;
     if (r.mode === 'survive') openResultPanel('클리어!', '남은 HP ' + hp, 'survive', { cleared: 1, hp, time: +r.t.toFixed(1) }, () => toMenu());
     else openResultPanel('클리어!', '받은 피해 ' + r.dmg + ' · 죽음 ' + r.deaths + '번', 'clear', { dmg: r.dmg, deaths: r.deaths, time: +r.t.toFixed(1) }, () => toMenu());
   }
+}
+// ===== 게임 오버 (시작에서 죽었을 때): 하트에 금이 가고 부서진 뒤 GAME OVER =====
+const OVER = { crack: 0.8, shatter: 1.7, title: 2.8, msg: 3.8, ready: 5.4 };   // 각 장면이 시작하는 시각(초)
+const OVER_MSG = ['아직 포기해선 안 돼...', '결의를 가져!'];
+const OVER_Y = [372, 416], OVER_H = 36;
+const OVER_BITS = [[-60, -90], [-28, -140], [34, -125], [66, -80], [-48, -20], [46, -35]];   // 부서진 조각이 튀는 속도
+let over = null;   // { t, i: 고른 항목, survived: 버티기에서 버틴 시간 (그 밖에는 null), part: 죽은 공격, x, y: 하트 위치(장면 좌표) }
+function startGameOver(survived) {
+  over = { t: 0, i: 0, survived, part: openPart,
+    x: SW / 2 + heart.x - (BOX.x + BOX.w / 2), y: SH / 2 + heart.y - (BOX.y + BOX.h / 2) };   // 상자 안에서 있던 자리가 화면 가운데를 기준으로 남는다
+  if (actx) sfxLast.soul = actx.currentTime;   // 공격을 치울 때 영혼 색이 바뀌는 소리는 내지 않는다
+  setAttack('off'); state = 'over';
+}
+const overItems = () => over.survived === null ? ['다시 도전', '제목으로'] : ['계속하기'];
+function updateGameOver(dt) {
+  const before = over.t; over.t += dt;
+  if (before < OVER.crack && over.t >= OVER.crack) sfx('crack');
+  if (before < OVER.shatter && over.t >= OVER.shatter) sfx('shatter');
+  if (over.t >= OVER.msg && over.t < OVER.ready && (over.t - OVER.msg) * 20 < OVER_MSG.join('').length) sfx('text');
+}
+function overConfirm() {
+  if (over.t < OVER.title) return;                                // 하트가 부서지는 동안에는 못 넘긴다 (공격을 피하며 누르던 키로 지나가지 않게)
+  if (over.t < OVER.ready) { over.t = OVER.ready; return; }       // 첫 번째 누름: 글을 한 번에 보여 준다
+  if (over.t < OVER.ready + 0.25) return;
+  sfx('select');
+  const o = over;
+  if (o.survived !== null) { toMenu(); openResultPanel('여기까지', o.survived.toFixed(1) + '초 버텼어요', 'survive', { cleared: 0, hp: 0, time: o.survived }, () => goTitle()); }
+  else if (o.i === 0) { hp = MAXHP; hitFlash = 0; hurtCd = 0; startPart(o.part); }
+  else goTitle();
+}
+function overKey(k) {
+  if (k === 'escape') {   // 버티기는 기록을 남길 수 있게 기록 창으로
+    if (over.survived === null) goTitle(); else { over.t = OVER.ready + 1; overConfirm(); }
+    return;
+  }
+  if (k === 'z' || k === 'enter') { overConfirm(); return; }
+  const back = k === 'arrowup' || k === 'arrowleft' || k === 'w' || k === 'a', next = k === 'arrowdown' || k === 'arrowright' || k === 's' || k === 'd';
+  if ((back || next) && over.t >= OVER.ready && overItems().length > 1) { over.i = 1 - over.i; sfx('move'); }
+}
+const overAt = (x, y) => over.t < OVER.ready ? -1 : overItems().findIndex((_, i) => x >= SW / 2 - 90 && x <= SW / 2 + 90 && y >= OVER_Y[i] && y <= OVER_Y[i] + OVER_H);
+function overClick(x, y) {
+  if (over.t < OVER.ready) { overConfirm(); return; }
+  const i = overAt(x, y); if (i >= 0) { over.i = i; overConfirm(); }
+}
+function drawGameOver() {
+  const { t, x, y } = over;
+  if (t < OVER.crack) drawHeartAt(x, y, '#ff0000');
+  else if (t < OVER.shatter) {   // 지그재그로 갈라진 두 쪽
+    [-1, 1].forEach(side => {
+      g0.save(); g0.translate(side * 3, 0); g0.beginPath();
+      const mid = x + HW / 2, edge = mid + side * HW;
+      g0.moveTo(mid, y - 2);
+      [[-3, 0.25], [3, 0.5], [-3, 0.75], [0, 1]].forEach(([dx, f]) => g0.lineTo(mid + dx, y + HH * f));
+      g0.lineTo(mid, y + HH + 2); g0.lineTo(edge, y + HH + 2); g0.lineTo(edge, y - 2); g0.closePath(); g0.clip();
+      drawHeartAt(x, y, '#ff0000'); g0.restore();
+    });
+  } else {
+    const a = t - OVER.shatter;
+    if (a < 1.6) OVER_BITS.forEach(([vx, vy], i) => {
+      const px = Math.round(x + HW / 2 + vx * a), py = Math.round(y + HH / 2 + vy * a + 190 * a * a), turn = Math.floor(a * 8 + i) % 2;
+      g0.fillStyle = '#ff0000'; g0.fillRect(px - 3, py - 1, 6, 3); g0.fillRect(turn ? px - 3 : px, py - 4, 3, 3);
+    });
+  }
+  g0.textAlign = 'center'; g0.textBaseline = 'middle';
+  if (t >= OVER.title) {
+    g0.globalAlpha = Math.min(1, (t - OVER.title) / 0.8); g0.fillStyle = '#fff'; g0.font = 'bold 64px monospace';
+    g0.fillText('GAME', SW / 2, 110); g0.fillText('OVER', SW / 2, 176); g0.globalAlpha = 1;
+  }
+  if (t >= OVER.msg) {
+    let left = t >= OVER.ready ? 999 : Math.floor((t - OVER.msg) * 20);
+    g0.fillStyle = '#fff'; g0.font = 'bold 18px monospace'; g0.textAlign = 'left';
+    OVER_MSG.forEach((line, i) => { g0.fillText(line.slice(0, Math.max(0, left)), (SW - g0.measureText(line).width) / 2, 286 + i * 30); left -= line.length; });
+    g0.textAlign = 'center';
+  }
+  if (t >= OVER.ready) {
+    overItems().forEach((name, i) => {
+      const sel = i === over.i, top = OVER_Y[i];
+      g0.fillStyle = sel ? '#ffff00' : '#fff'; g0.font = 'bold 20px monospace'; g0.fillText(name, SW / 2 + (sel ? 12 : 0), top + OVER_H / 2);
+      if (sel) drawHeartAt(SW / 2 - 76, top + (OVER_H - HH) / 2, '#ff0000');
+    });
+    g0.fillStyle = '#888'; g0.font = '13px monospace'; g0.fillText('Z / Enter 확인', SW / 2, 478);
+  }
+  g0.textAlign = 'left';
 }
 // ---- 창 ----
 const panel = document.getElementById('panel'), panelBox = document.getElementById('panelBox');
@@ -2592,7 +2683,7 @@ function openModePanel() {   // 시작: 어떤 기록에 도전할지 고른다
   const go = m => { runMode = m; panel.classList.remove('open'); panelClose = null; startIntro(); };
   showPanel([el('h2', '도전 방식 고르기'),
     el('p', '버티기: HP가 0이 되면 끝. 오래 버틴 순, 클리어하면 남은 HP 순'), row(btn('버티기', () => go('survive'))),
-    el('p', '클리어 도전: 죽으면 공격을 처음부터 다시. 받은 피해가 적은 순'), row(btn('클리어 도전', () => go('clear'))),
+    el('p', '클리어 도전: 죽으면 게임 오버, 다시 도전하면 공격 처음부터. 받은 피해가 적은 순'), row(btn('클리어 도전', () => go('clear'))),
     row(btn('뒤로', closePanel))], 'rank', () => goTitle());
 }
 function openResultPanel(title, text, board, entry, after) {
