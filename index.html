@@ -831,11 +831,11 @@ function openFly(type) {   // 파랑: 위 → 아래 (가로 뼈) / 주황: 오�
   sfx('bone');
 }
 // --- 5) 파랑 영혼: 양옆의 발판 2개씩 → 바닥에서 뼈가 솟아 14.7초 동안 남고, 주황 뼈가 좌우로 계속 오간다 ---
-const FLOORP = { warn: 0.9, dur: 14.7, h: 22, sweepDelay: 1.0, speed: 105, platW: 38, fall: 16, left: [99, 40], right: [128.5, 69.5] };   // fall: 발판이 내려가는 속도 / left·right: 처음 발판 윗면 높이(바닥 기준)
+const FLOORP = { warn: 0.9, dur: 14.7, h: 22, sweepDelay: 1.0, speed: 105, platW: 38, fall: 26, left: [99, 40], right: [128.5, 69.5] };   // fall: 발판이 내려가는 속도 / left·right: 처음 발판 윗면 높이(바닥 기준)
 function openFloorPhase() {
   bones.length = 0; opn.fly = null; setSoul('blue'); gdir = 0; plats.length = 0;
   [[IN.x + 3, FLOORP.left], [IN.x + IN.w - 3 - FLOORP.platW, FLOORP.right]].forEach(([x, ups], row) => ups.forEach(up => plats.push({ x, y: IN.y + IN.h - up, w: FLOORP.platW, vx: 0, vy: FLOORP.fall, row })));
-  opn.floor = { s: 0, ox: IN.x + IN.w, dir: -1 };
+  opn.floor = { s: 0, sweeps: [{ ox: IN.x + IN.w, dir: -1 }, { ox: IN.x - BONE_W, dir: 1 }] };   // 주황 뼈 2개: 오른쪽에서 하나, 왼쪽에서 하나
   const p = plats[0]; heart.x = p.x + p.w / 2 - HW / 2; heart.y = p.y - HH; heart.vy = 0;   // 왼쪽의 높은 발판 위에서 시작
   sfx('warn');
 }
@@ -866,14 +866,16 @@ function updateSkyAndFloor(dt) {
   if (was < FLOORP.warn && f.s >= FLOORP.warn) sfx('bone');
   const fh = floorHeight(f.s);
   if (fh > 3 && hit(IN.x, IN.y + IN.h - fh, IN.w, fh)) hurt();
-  // 주황 뼈: 오른쪽 → 왼쪽 → 오른쪽 … 바닥 뼈가 사라질 때까지 오간다
+  // 주황 뼈 2개: 양 끝에서 서로 마주 보고 출발해, 바닥 뼈가 사라질 때까지 좌우로 오간다
   const start = FLOORP.warn + FLOORP.sweepDelay;
   if (f.s >= start && f.s < FLOORP.warn + FLOORP.dur) {
     if (was < start) sfx('warn');
-    f.ox += f.dir * FLOORP.speed * dt;
-    if (f.dir < 0 && f.ox <= IN.x) { f.ox = IN.x; f.dir = 1; sfx('bone'); }
-    else if (f.dir > 0 && f.ox >= IN.x + IN.w - BONE_W) { f.ox = IN.x + IN.w - BONE_W; f.dir = -1; sfx('bone'); }
-    if (hit(f.ox, IN.y, BONE_W, IN.h) && !moved) hurt();
+    for (const o of f.sweeps) {
+      o.ox += o.dir * FLOORP.speed * dt;
+      if (o.dir < 0 && o.ox <= IN.x) { o.ox = IN.x; o.dir = 1; sfx('bone'); }
+      else if (o.dir > 0 && o.ox >= IN.x + IN.w - BONE_W) { o.ox = IN.x + IN.w - BONE_W; o.dir = -1; sfx('bone'); }
+      if (hit(o.ox, IN.y, BONE_W, IN.h) && !moved) hurt();
+    }
   }
 }
 function drawBoneRect(x, y, w, h, type) {   // 뼈 모양 (가로로 길면 가로 뼈, 아니면 세로 뼈)
@@ -888,7 +890,7 @@ function drawSkyAndFloor() {   // drawOpening 안(상자 안으로 잘라 둔 �
   if (f.s < FLOORP.warn) { g0.strokeStyle = '#ff2a2a'; g0.lineWidth = 2; g0.strokeRect(IN.x + 1, bottom - FLOORP.h, IN.w - 2, FLOORP.h - 1); }   // 바닥 뼈 경고
   if (fh > 0) for (let x = IN.x + 1; x < IN.x + IN.w - 6; x += 12) { g0.fillStyle = '#fff'; g0.fillRect(x + 2, bottom - fh + 3, 4, fh); g0.fillRect(x, bottom - fh, 4, 5); g0.fillRect(x + 4, bottom - fh, 4, 5); }
   plats.forEach(p => { g0.fillStyle = '#1f9d3a'; g0.fillRect(Math.round(p.x), p.y, p.w, PLAT.h); g0.fillStyle = '#5cf07a'; g0.fillRect(Math.round(p.x), p.y, p.w, 2); });
-  if (f.s >= FLOORP.warn + FLOORP.sweepDelay && f.s < FLOORP.warn + FLOORP.dur) drawBoneRect(f.ox, IN.y, BONE_W, IN.h, 'orange');
+  if (f.s >= FLOORP.warn + FLOORP.sweepDelay && f.s < FLOORP.warn + FLOORP.dur) f.sweeps.forEach(o => drawBoneRect(o.ox, IN.y, BONE_W, IN.h, 'orange'));
 }
 
 // --- 6) 보라 영혼: 가로 블래스터가 줄을 골라 쏘고(21.3초), 0.5초 뒤 마지막 가로 블래스터 ---
