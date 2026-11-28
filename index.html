@@ -2507,6 +2507,10 @@ function rankScore(board, e) {
   if (board === 'clear') return 1000000000 - (Math.min(900000, e.dmg) * 1000 + Math.min(999, e.deaths));
   return e.count;
 }
+// 랭킹은 컴퓨터와 모바일이 따로다. 컴퓨터는 목록 이름 그대로, 모바일은 뒤에 _m 이 붙는다 (firestore.rules 의 이름 규칙과 맞춰야 한다)
+const DEVICE_LABEL = { pc: '컴퓨터', m: '모바일' };
+const myDevice = () => TOUCH ? 'm' : 'pc';   // 터치로 조작하는 기기(휴대폰·태블릿)는 모바일
+const rankKey = (board, dev) => dev === 'm' ? board + '_m' : board;
 const Cloud = {
   url(path) { const c = cloudConf(); return 'https://firestore.googleapis.com/v1/projects/' + encodeURIComponent(c.projectId) + '/databases/(default)/documents' + path + '?key=' + encodeURIComponent(c.apiKey); },
   async post(path, body) {
@@ -2517,11 +2521,11 @@ const Cloud = {
       return await res.json();
     } finally { clearTimeout(timer); }
   },
-  async submit(board, entry) {
+  async submit(board, entry, key = board) {
     const fields = {};
     for (const [k, v] of Object.entries(Object.assign({ score: rankScore(board, entry) }, entry)))
       fields[k] = typeof v === 'string' ? { stringValue: v } : Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v };
-    await this.post('/rank_' + board, { fields });
+    await this.post('/rank_' + key, { fields });
   },
   async top(board) {
     const rows = await this.post(':runQuery', { structuredQuery: { from: [{ collectionId: 'rank_' + board }], orderBy: [{ field: { fieldPath: 'score' }, direction: 'DESCENDING' }], limit: 10 } });
@@ -2536,16 +2540,17 @@ const RankStore = {
   key: 'sansRank.v1',
   memory: {},   // 저장소를 못 쓰는 환경(비공개 창 등)에서는 게임을 켜 둔 동안만 기억한다
   all() { try { return JSON.parse(localStorage.getItem(this.key)) || {}; } catch (e) { return this.memory; } },
-  async top(board) {   // { list, where: 'cloud' | 'local' | 'offline' }
-    if (cloudConf()) { try { return { list: await Cloud.top(board), where: 'cloud' }; } catch (e) { console.warn('랭킹 서버', e); } }
-    return { list: (this.all()[board] || []).slice(0, 10), where: cloudConf() ? 'offline' : 'local' };
+  async top(board, dev = myDevice()) {   // { list, where: 'cloud' | 'local' | 'offline' }
+    const key = rankKey(board, dev);
+    if (cloudConf()) { try { return { list: await Cloud.top(key), where: 'cloud' }; } catch (e) { console.warn('랭킹 서버', e); } }
+    return { list: (this.all()[key] || []).slice(0, 10), where: cloudConf() ? 'offline' : 'local' };
   },
   async submit(board, entry) {   // 이 기기에는 항상 저장하고, 서버가 있으면 서버에도 올린다. 서버에 못 올리면 false
-    const data = this.all(), list = data[board] || [];
-    list.push(entry); list.sort(rankOrder(board)); data[board] = list.slice(0, 50);
+    const key = rankKey(board, myDevice()), data = this.all(), list = data[key] || [];
+    list.push(entry); list.sort(rankOrder(board)); data[key] = list.slice(0, 50);
     try { localStorage.setItem(this.key, JSON.stringify(data)); } catch (e) { this.memory = data; }
     if (!cloudConf()) return true;
-    try { await Cloud.submit(board, entry); return true; } catch (e) { console.warn('랭킹 서버', e); return false; }
+    try { await Cloud.submit(board, entry, key); return true; } catch (e) { console.warn('랭킹 서버', e); return false; }
   },
 };
 // 순위 매기는 법
@@ -2700,22 +2705,24 @@ function openResultPanel(title, text, board, entry, after) {
     openRankPanel(board, after, ok ? '' : '서버에 올리지 못했어요. 이 기기에는 저장했어요');
   };
   input.onkeydown = e => { if (e.key === 'Enter') save(); };
-  showPanel([el('h2', title), el('p', text), input, row(btn('랭킹에 올리기', save), btn('건너뛰기', closePanel))], 'result', after);
+  showPanel([el('h2', title), el('p', text), el('p', DEVICE_LABEL[myDevice()] + ' 랭킹에 올라가요'), input, row(btn('랭킹에 올리기', save), btn('건너뛰기', closePanel))], 'result', after);
 }
 let rankAsk = 0;   // 늦게 도착한 목록이 다른 탭을 덮어쓰지 않게 번호를 매긴다
-async function openRankPanel(board = 'survive', after = () => goTitle(), note = '') {
+async function openRankPanel(board = 'survive', after = () => goTitle(), note = '', dev = myDevice()) {
   const isLoop = board.startsWith('loop_');
-  const tab = (label, b, on) => { const t = btn(label, () => openRankPanel(b, after)); if (on) t.className = 'sel'; return t; };
+  const tab = (label, b, on, d = dev) => { const t = btn(label, () => openRankPanel(b, after, '', d)); if (on) t.className = 'sel'; return t; };
+  const devices = el('div', undefined, { className: 'tabs' });
+  Object.keys(DEVICE_LABEL).forEach(d => devices.append(tab(DEVICE_LABEL[d], board, d === dev, d)));
   const tabs = el('div', undefined, { className: 'tabs' });
   tabs.append(tab('버티기', 'survive', board === 'survive'), tab('적게 맞기', 'clear', board === 'clear'), tab('연습 연속', isLoop ? board : 'loop_p1', isLoop));
-  const nodes = [el('h2', '랭킹'), tabs];
+  const nodes = [el('h2', '랭킹'), devices, tabs];
   if (isLoop) {
     const sel = el('select'); PART_IDS.forEach(id => sel.append(el('option', PARTS[id].name, { value: 'loop_' + id })));
-    sel.value = board; sel.onchange = () => openRankPanel(sel.value, after); nodes.push(row(sel));
+    sel.value = board; sel.onchange = () => openRankPanel(sel.value, after, '', dev); nodes.push(row(sel));
   }
   const ask = ++rankAsk, closeRow = row(btn('닫기', closePanel));
   showPanel([...nodes, el('p', '불러오는 중…'), closeRow], 'rank', after);
-  const { list, where } = await RankStore.top(board);
+  const { list, where } = await RankStore.top(board, dev);
   if (ask !== rankAsk || !panel.classList.contains('open') || state !== 'rank') return;
   const table = el('table');
   list.forEach((e, i) => { const tr = el('tr'); tr.append(el('td', String(i + 1)), el('td', e.name), el('td', rankText(board, e))); table.append(tr); });
