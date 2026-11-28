@@ -327,9 +327,10 @@ const SLOW = 0.5;        // X 또는 Shift 누르면 느리게
 
 const keys = new Set();
 const MOVE_KEYS = ['arrowup','arrowdown','arrowleft','arrowright','w','a','s','d'];
-const SOUL_NEXT = { red: 'blue', blue: 'purple', purple: 'cyan', cyan: 'yellow', yellow: 'green', green: 'red' };
-const SOUL_LABEL = { red: '빨강', blue: '파랑', purple: '보라', cyan: '하늘(반대)', yellow: '노랑(Z 발사)', green: '초록(방패)' };
-const SOUL_COL = { red: '#ff0000', blue: '#0000ff', purple: '#d535d9', cyan: '#33e0ff', yellow: '#ffff00', green: '#00c000' };
+const SOUL_NEXT = { red: 'orange', orange: 'blue', blue: 'purple', purple: 'cyan', cyan: 'yellow', yellow: 'green', green: 'red' };
+const SOUL_LABEL = { red: '빨강', orange: '주황(멈춤 없음)', blue: '파랑', purple: '보라', cyan: '하늘(반대)', yellow: '노랑(Z 발사)', green: '초록(방패)' };
+const SOUL_COL = { red: '#ff0000', orange: '#ff8c00', blue: '#0000ff', purple: '#d535d9', cyan: '#33e0ff', yellow: '#ffff00', green: '#00c000' };
+const orangeDir = { x: 1, y: 0, held: 0 };   // 주황 영혼: 지금 나아가는 방향 / 지난 프레임에 눌려 있던 방향키
 let lane = 1, prevUp = false, prevDown = false;   // 보라 영혼: 현재 줄(0~2)
 const shots = [], spears = [], blasters = [];                     // 노랑: 발사한 탄 / 초록: 날아오는 창
 let shotCd = 0, spearT = 0, shield = 1, shieldFlash = 0;   // shield: 0 위, 1 오른쪽, 2 아래, 3 왼쪽
@@ -392,6 +393,7 @@ function setSoul(mode) {
   if (mode === 'purple' && soulMode !== 'purple') bones.length = 0;   // 보라 영혼에게는 뼈가 없다
   soulMode = mode; heart.vy = 0; lane = 1; prevUp = prevDown = false;
   shots.length = 0; spears.length = 0; blasters.length = 0; shotCd = 0; spearT = 0.6;
+  orangeDir.x = 1; orangeDir.y = 0; orangeDir.held = 0;
   if (mode === 'purple') { heart.x = (minX + maxX) / 2; heart.y = laneCenter(lane) - HH / 2; }
   document.getElementById('btnSoul').textContent = '하트: ' + SOUL_LABEL[mode] + ' (B)';
 }
@@ -447,6 +449,19 @@ function updateHeart(dt) {
     if (dx && dy) { dx *= Math.SQRT1_2; dy *= Math.SQRT1_2; }   // 대각선 속도 보정
     heart.x += dx * sp * dt;
     heart.y += dy * sp * dt;
+  } else if (soulMode === 'orange') {
+    // 주황 하트: 멈출 수 없다. 방향키를 새로 누르면 그쪽으로 방향만 바뀌고(두 개면 대각선), 떼어도 계속 간다. 벽에 닿으면 튕긴다
+    const held = (left ? 1 : 0) | (right ? 2 : 0) | (up ? 4 : 0) | (down ? 8 : 0), fresh = held & ~orangeDir.held;
+    orangeDir.held = held;
+    if (fresh) {   // 반대 방향 키를 함께 누르고 있으면 방금 누른 쪽을 따른다
+      orangeDir.x = left && right ? (fresh & 2 ? 1 : fresh & 1 ? -1 : orangeDir.x) : (right ? 1 : 0) - (left ? 1 : 0);
+      orangeDir.y = up && down ? (fresh & 8 ? 1 : fresh & 4 ? -1 : orangeDir.y) : (down ? 1 : 0) - (up ? 1 : 0);
+    }
+    const k = orangeDir.x && orangeDir.y ? Math.SQRT1_2 : 1;
+    heart.x += orangeDir.x * k * sp * dt;
+    heart.y += orangeDir.y * k * sp * dt;
+    if ((heart.x <= minX && orangeDir.x < 0) || (heart.x >= maxX && orangeDir.x > 0)) orangeDir.x = -orangeDir.x;
+    if ((heart.y <= minY && orangeDir.y < 0) || (heart.y >= maxY && orangeDir.y > 0)) orangeDir.y = -orangeDir.y;
   } else if (soulMode === 'blue') {
     // 파란 하트: 바닥을 향해 중력을 받는다. 바닥과 나란한 방향으로 걷고, 바닥 반대 방향 키로 점프
     const d = gdir;                                  // 0 아래, 1 왼쪽, 2 위, 3 오른쪽
@@ -1306,7 +1321,7 @@ function update(dt) {
       else { endEnemy(); if (run && run.active) run.cleared = true; }
     }
   }
-  moved = Math.hypot(heart.x - px - carryDx, heart.y - py - carryDy) > 0.05;   // 발판이 실어 나른 만큼은 움직인 걸로 치지 않는다
+  moved = soulMode === 'orange' || Math.hypot(heart.x - px - carryDx, heart.y - py - carryDy) > 0.05;   // 주황 하트는 늘 움직이는 중. 발판이 실어 나른 만큼은 움직인 걸로 치지 않는다
   if (state === 'enemy') updateOpening(dt);
   updateBones(dt);
   updateExtras(dt);
