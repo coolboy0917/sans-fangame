@@ -620,9 +620,9 @@ function drawHP() {
   g0.fillStyle = '#ffff00'; g0.fillRect(bx, y, Math.round(bw * hp / MAXHP), bh);
   g0.fillStyle = '#fff'; g0.font = 'bold 20px monospace'; g0.fillText(hp + ' / ' + MAXHP, bx + bw + 14, mid);
   const lx = view.zoom ? 246 : MBOX.x, rx = view.zoom ? 392 : MBOX.x + MBOX.w - 90, iy = view.zoom ? 564 : mid;   // 확대 화면에서는 HP 줄 아래
-  if (practice && state === 'enemy') { g0.fillStyle = '#ffff00'; g0.font = 'bold 16px monospace'; if (!view.zoom) g0.fillText('E: 그만하기', lx, iy); g0.fillText('연속 ' + streak + '회', view.zoom ? lx : rx, iy); }
+  if (practice && state === 'enemy') { g0.fillStyle = '#ffff00'; g0.font = 'bold 16px monospace'; if (!view.zoom) g0.fillText('E: 그만하기', lx, iy); if (diedT <= 0 || view.zoom) g0.fillText('연속 ' + streak + '회', view.zoom ? lx : rx, iy); }
   if (run && run.active) { g0.fillStyle = '#ffff00'; g0.font = 'bold 16px monospace'; g0.fillText(run.mode === 'survive' ? '버틴 시간 ' + run.t.toFixed(1) + '초' : '받은 피해 ' + run.dmg, lx, iy); }
-  if (diedT > 0) { g0.fillStyle = '#ff4040'; g0.font = 'bold 16px monospace'; g0.fillText('HP 0 -> reset', MBOX.x + MBOX.w - 140, mid); }
+  if (diedT > 0) { g0.fillStyle = '#ff4040'; g0.font = 'bold 16px monospace'; g0.fillText('처음부터 다시', view.zoom ? 380 : MBOX.x + MBOX.w - 120, iy); }
 }
 
 // ===== 노랑(정의): Z로 위로 발사 / 초록(친절): 방패로 창 막기 =====
@@ -633,7 +633,7 @@ function hurtSoul(n) {
   hp -= n; hitFlash = 0.25; sfx('hit'); onDamage(Math.min(n, n + hp));
   if (hp <= 0) {
     sfx('die');
-    hp = MAXHP; bones.length = 0; spears.length = 0; blasters.length = 0; diedT = 1.2; heart.vy = 0;
+    hp = MAXHP; bones.length = 0; spears.length = 0; blasters.length = 0; heart.vy = 0;
     onDeath();
   }
 }
@@ -1346,9 +1346,9 @@ let state = 'title';         // 'title' | 'intro' | 'start' | 'menu' | 'sub' | '
 const TITLE_ITEMS = ['시작', '연습', '랭킹'];
 let titleIdx = 0;
 const uiBar = document.querySelector('.ui');
-function goTitle() { setAttack('off'); run = null; streak = 0; streakBest = 0; streakBroken = false; state = 'title'; titleIdx = 0; uiBar.style.display = 'none'; }
+function goTitle() { setAttack('off'); run = null; streak = 0; streakBest = 0; state = 'title'; titleIdx = 0; uiBar.style.display = 'none'; }
 let practice = true;   // 연습: 위쪽 버튼과 단축키(1~6, B, E, R...)로 공격/영혼을 마음대로 고른다. 시작: 메뉴로만 진행한다.
-function startPractice() { practice = true; run = null; streak = 0; streakBest = 0; streakBroken = false; uiBar.style.display = ''; resetGame(); }
+function startPractice() { practice = true; run = null; streak = 0; streakBest = 0; uiBar.style.display = ''; resetGame(); }
 // 전투가 시작된 직후 샌즈가 하는 말. 한 줄이 말풍선 한 쪽이다 (Z 로 넘긴다). 비워 두면 바로 메뉴가 나온다.
 const FIGHT_INTRO = [
   '참 아름다운 날이야,',
@@ -1436,7 +1436,7 @@ function pickAt(x, y) {
   for (let i = 0; i < pickCount(); i++) { const [rx, ry, rw, rh] = pickRect(i); if (x >= rx && x <= rx + rw && y >= ry && y <= ry + rh) return i; }
   return -1;
 }
-function confirmPick() { sfx('select'); if (pickIdx >= PART_IDS.length) toMenu(); else { streak = 0; streakBest = 0; streakBroken = false; startPart(PART_IDS[pickIdx]); } }
+function confirmPick() { sfx('select'); if (pickIdx >= PART_IDS.length) toMenu(); else { streak = 0; streakBest = 0; startPart(PART_IDS[pickIdx]); } }
 function drawPick() {
   g0.textAlign = 'center'; g0.textBaseline = 'middle';
   for (let i = 0; i < pickCount(); i++) {
@@ -2555,17 +2555,20 @@ function rankText(board, e) {
 }
 function onDamage(n) { if (run && run.active) run.dmg += Math.max(0, n); }
 function onDeath() {   // 죽는 순간에는 표시만 해 두고, 그 프레임이 끝난 뒤(updateRun)에 처리한다
-  if (run && run.active) { run.deaths++; if (run.mode === 'survive') run.over = true; }
-  if (practice && state === 'enemy') streakBroken = true;
+  if (run && run.active) { run.deaths++; if (run.mode === 'survive') { run.over = true; return; } }   // 버티기는 죽으면 끝
+  if (state === 'enemy') redo = true;
 }
-let streakBroken = false, streakBest = 0;   // streakBroken: 이번 바퀴에서 죽었다 / streakBest: 이번 연습의 최고 기록
-function streakAdd() { if (!streakBroken) { streak++; streakBest = Math.max(streakBest, streak); } streakBroken = false; }
+let redo = false, streakBest = 0;   // redo: 죽어서 하던 공격을 처음부터 다시 해야 한다 / streakBest: 이번 연습의 최고 기록
+function streakAdd() { streak++; streakBest = Math.max(streakBest, streak); }
 function streakEnd() {   // 연습을 그만두면 이번의 최고 연속 기록을 남길지 묻는다
-  const n = streakBest, board = 'loop_' + openPart, label = PARTS[openPart].name; streak = 0; streakBest = 0; streakBroken = false;
+  const n = streakBest, board = 'loop_' + openPart, label = PARTS[openPart].name; streak = 0; streakBest = 0;
   if (n > 0) openResultPanel('연습 기록', label + ' · 죽지 않고 최고 ' + n + '회 연속', board, { count: n }, () => toMenu());
 }
 function updateRun(dt) {
-  if (practice && streakBroken) streak = 0;   // 연습 중에 죽으면 연속 횟수는 0부터 다시 (공격은 그대로 이어진다)
+  if (redo) {   // 죽으면 하던 공격을 처음부터 다시 (연습의 연속 횟수도 0부터)
+    redo = false;
+    if (state === 'enemy') { if (practice) streak = 0; startPart(openPart); hp = MAXHP; diedT = 1.2; }
+  }
   if (!run || !run.active) return;
   if (state === 'enemy') run.t += dt;
   if (run.over) {            // 버티기: HP 0 → 끝
@@ -2589,7 +2592,7 @@ function openModePanel() {   // 시작: 어떤 기록에 도전할지 고른다
   const go = m => { runMode = m; panel.classList.remove('open'); panelClose = null; startIntro(); };
   showPanel([el('h2', '도전 방식 고르기'),
     el('p', '버티기: HP가 0이 되면 끝. 오래 버틴 순, 클리어하면 남은 HP 순'), row(btn('버티기', () => go('survive'))),
-    el('p', '클리어 도전: 죽어도 이어서 진행. 받은 피해가 적은 순'), row(btn('클리어 도전', () => go('clear'))),
+    el('p', '클리어 도전: 죽으면 공격을 처음부터 다시. 받은 피해가 적은 순'), row(btn('클리어 도전', () => go('clear'))),
     row(btn('뒤로', closePanel))], 'rank', () => goTitle());
 }
 function openResultPanel(title, text, board, entry, after) {
