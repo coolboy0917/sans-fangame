@@ -721,7 +721,7 @@ function updatePlatforms(dt) {   // 아래로 내려가다가 바닥 뼈에 닿�
 // 6) 보라 영혼: 가로 블래스터만 21.3초 → 0.5초 뒤 마지막 가로 블래스터
 // 7) 노랑 영혼: 위에서 내려오는 뼈 10.4초 (쏘면 파랑/주황으로)
 // 8) 주황 영혼: 틈이 하나 뚫린 뼈벽이 양옆과 위아래에서 번갈아 날아온다
-// 9) 1초 뒤 8) → 1) 순서로 거꾸로 한 번 더 (초록 방패는 솟는 뼈 7번 뒤에)
+// (역순으로 한 번 더 하던 부분은 없앴다)
 let opn = null;
 function startOpening() {
   const prevSoul = soulMode;
@@ -1042,10 +1042,8 @@ const PARTS = {
   p8: { name: '⑧ 노랑 사격', build: () => yellowSection(0.05) },
   p9: { name: '⑨ 주황 뼈벽', build: () => orangeSection(0.05) },
   all: { name: '⑩ 오프닝 전체', build: () => {
-    const a = riseSection(1.5, GREEN_AFTER), b = pairSection(a + 1.1), c = spinSection(b), d = skySection(c), e = floorSection(d), f = purpleSection(e + 0.5), g = yellowSection(f), o = orangeSection(g);
-    // 한 번 다 끝나면 1초 쉬고 역순으로 한 번 더: 주황 → 노랑 → 보라 → 발판 → 하늘 → 회전 블래스터 → 천장·바닥 → 솟는 뼈(7번 → 초록 방패 → 6번)
-    const p = orangeSection(o + 1), h = yellowSection(p), i = purpleSection(h), j = floorSection(i + 0.3), k = skySection(j), l = spinSection(k), m = pairSection(l);
-    return riseSection(m + 1.1, RISE_COUNT - GREEN_AFTER) + 0.8;
+    const a = riseSection(1.5, GREEN_AFTER), b = pairSection(a + 1.1), c = spinSection(b), d = skySection(c), e = floorSection(d), f = purpleSection(e + 0.5), g = yellowSection(f);
+    return orangeSection(g);
   } },
 };
 const PART_IDS = Object.keys(PARTS);
