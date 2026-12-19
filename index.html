@@ -1336,10 +1336,92 @@ function drawBlasters() {
   });
 }
 
+// ===== 공격 연출: 입자, 번쩍임, 화면 흔들림 =====
+// 지금 화면에 있는 것(블래스터·솟는 뼈)을 보고만 만든다. 판정에는 영향이 없고, 관전 화면에서도 똑같이 나온다.
+const fx = { parts: [], flash: 0, shake: 0, fired: new Set(), walls: new Set(), spin: false };
+function fxClear() { fx.parts.length = 0; fx.flash = 0; fx.shake = 0; fx.fired.clear(); fx.walls.clear(); fx.spin = false; }
+function fxAdd(x, y, vx, vy, life, color, size) { if (fx.parts.length < 400) fx.parts.push({ x, y, vx, vy, life, max: life, color, size }); }
+function fxGather(x, y, color, dt) {   // 충전: 둘레에서 입으로 빨려 드는 빛 알갱이
+  for (let n = dt * 70 + Math.random(); n >= 1; n--) {
+    const a = Math.random() * Math.PI * 2, r = 28 + Math.random() * 24, life = 0.24 + Math.random() * 0.12;
+    fxAdd(x + Math.cos(a) * r, y + Math.sin(a) * r, -Math.cos(a) * r / life, -Math.sin(a) * r / life, life, color, Math.random() < 0.4 ? 6 : 4);
+  }
+}
+function fxBurst(x, y, ang, spread, count, color, speed) {   // ang 방향으로 튀는 파편
+  for (let i = 0; i < count; i++) {
+    const a = ang + (Math.random() - 0.5) * spread, v = speed * (0.4 + Math.random() * 0.8);
+    fxAdd(x, y, Math.cos(a) * v, Math.sin(a) * v, 0.28 + Math.random() * 0.3, color, Math.random() < 0.4 ? 6 : 4);
+  }
+}
+function fxUpdate(dt) {
+  if (!(state === 'enemy' || (state === 'live' && live && live.frame && live.frame.s === 'enemy'))) { fxClear(); return; }
+  fx.flash = Math.max(0, fx.flash - dt * 6); fx.shake = Math.max(0, fx.shake - dt);
+  // 가로·세로 블래스터
+  const fired = new Set();
+  for (const b of blasters) {
+    const mx = b.side === 'left' ? BOX.x - 8 : b.side === 'right' ? BOX.x + BOX.w + 8 : b.tgt, my = b.side === 'top' ? BOX.y - 6 : b.tgt;
+    const ang = b.side === 'left' ? 0 : b.side === 'right' ? Math.PI : Math.PI / 2;
+    if (b.t > BL.SLIDE && b.t < BL.FIRE0) fxGather(mx, my, '#5fd4ff', dt);
+    if (b.t >= BL.FIRE0 && b.t <= BL.FIRE1) {
+      const key = b.side + Math.round(b.tgt); fired.add(key);
+      if (!fx.fired.has(key)) { fxBurst(mx, my, ang, 2.4, 34, '#8fe3ff', 230); fx.flash = 0.8; fx.shake = 0.22; }
+      for (let n = dt * 40 + Math.random(); n >= 1; n--) {   // 빔을 따라 흩날리는 빛
+        const along = Math.random() * BOX.w, edge = (Math.random() < 0.5 ? -1 : 1) * beamTh(b) / 2, out = Math.sign(edge) * (20 + Math.random() * 40);
+        if (b.side === 'top') fxAdd(b.tgt + edge, BOX.y + along, out, 60, 0.22, '#8fe3ff', 4);
+        else fxAdd(BOX.x + along, b.tgt + edge, b.side === 'left' ? 60 : -60, out, 0.22, '#8fe3ff', 4);
+      }
+    }
+  }
+  fx.fired = fired;
+  // 회전 블래스터
+  const st = opn && opn.spin ? spinState(opn.spin.s) : null;
+  if (st) {
+    const cx = IN.x + IN.w / 2, cy = IN.y + IN.h / 2, firing = st.firing;
+    for (let i = 0; i < 8; i++) {
+      const a = st.ang + i * Math.PI / 4;
+      if (st.u < 0) fxGather(cx + Math.cos(a) * (SPIN.r - 22), cy + Math.sin(a) * (SPIN.r - 22), '#5fd4ff', dt * 0.5);
+      if (firing && !fx.spin) fxBurst(cx + Math.cos(a) * (SPIN.r - 20), cy + Math.sin(a) * (SPIN.r - 20), a + Math.PI, 1.6, 12, '#8fe3ff', 190);
+    }
+    if (firing && !fx.spin) { fx.flash = 1; fx.shake = 0.35; }
+    fx.spin = firing;
+  } else fx.spin = false;
+  // 솟는 뼈: 벽에서 뚫고 나오는 순간 먼지와 파편
+  const walls = new Set();
+  if (opn) for (const r of OPEN_RISES) {
+    const a = opn.t - r.at;
+    if (a < 0 || a > r.up + r.hold) continue;
+    walls.add(r.d);
+    if (fx.walls.has(r.d)) continue;
+    const [ex, ey] = [[0, -r.h], [r.h, 0], [0, r.h], [-r.h, 0]][r.d];   // 솟은 뼈의 끝
+    const [x, y, w, h] = wallRect(r.d, 2), up = [-Math.PI / 2, 0, Math.PI / 2, Math.PI][r.d];   // 벽에서 안쪽을 향하는 각도
+    for (let i = 0; i < 14; i++) {
+      const u = (i + Math.random()) / 14;
+      fxBurst(x + w * u + ex, y + h * u + ey, up, 1.2, 1, '#ffe27a', 130);
+      fxBurst(x + w * u, y + h * u, up, 2.6, 1, '#ff9a3c', 170);
+    }
+    fx.shake = Math.max(fx.shake, 0.12);
+  }
+  fx.walls = walls;
+  for (let i = fx.parts.length - 1; i >= 0; i--) {
+    const p = fx.parts[i];
+    p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt;
+    if (p.life <= 0) fx.parts.splice(i, 1);
+  }
+}
+const fxOffset = () => fx.shake > 0 ? [Math.round((Math.random() * 2 - 1) * fx.shake * 18), Math.round((Math.random() * 2 - 1) * fx.shake * 18)] : [0, 0];
+function drawFx() {
+  if (fx.flash > 0) { g0.fillStyle = 'rgba(255,255,255,' + (fx.flash * 0.6).toFixed(3) + ')'; g0.fillRect(IN.x, IN.y, IN.w, IN.h); }
+  for (const p of fx.parts) {
+    g0.globalAlpha = Math.min(1, p.life / p.max * 1.6); g0.fillStyle = p.color;
+    g0.fillRect(Math.round(p.x - p.size / 2), Math.round(p.y - p.size / 2), p.size, p.size);
+  }
+  g0.globalAlpha = 1;
+}
+
 function update(dt) {
   idleClock += dt;
   boxT = state === 'enemy' ? Math.min(1, boxT + dt * 6) : Math.max(0, boxT - dt * 6);
-  if (state === 'live') { updateLive(dt); updateFlames(dt); return; }
+  if (state === 'live') { updateLive(dt); updateFlames(dt); fxUpdate(dt); return; }
   if (state === 'intro') { introT += dt; if (introT >= INTRO_T) endIntro(); }
   if (state === 'hall') updateHall(dt);
   if (state === 'over') updateGameOver(dt);
@@ -1374,6 +1456,7 @@ function update(dt) {
   updateRun(dt);
   if (state === 'text') { if (msgShown < msgFull.length) sfx('text'); msgShown += dt * 45; }
   if (dodgeT > 0) dodgeT -= dt;
+  fxUpdate(dt);
   castTick(dt);
 }
 
@@ -2482,7 +2565,7 @@ function draw() {
   g0.fillStyle = '#000';
   g0.fillRect(0, 0, CW, CH);
   const scene = state === 'intro' || state === 'hall' || state === 'title' || state === 'start' || state === 'rank' || state === 'over';
-  if (!scene) g0.setTransform(1, 0, 0, 1, -view.x, -view.y);
+  if (!scene) { const [sx, sy] = fxOffset(); g0.setTransform(1, 0, 0, 1, sx - view.x, sy - view.y); }
   g0.imageSmoothingEnabled = false;
   if (scene) {   // 이 장면들은 화면 가운데 360×504 자리에
     g0.save(); g0.translate(SCN_X, SCN_Y);
@@ -2526,6 +2609,7 @@ function draw() {
   drawExtras();
   drawBlasters();
   drawSpin();
+  drawFx();
 
   // 하트: 전투 중에만 상자 안에서 움직임 (맞은 직후엔 깜빡임)
   if (state === 'enemy' && !(hitFlash > 0 && Math.floor(performance.now() / 50) % 2))
