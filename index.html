@@ -1338,19 +1338,20 @@ function drawBlasters() {
 
 // ===== 공격 연출: 입자, 번쩍임, 화면 흔들림 =====
 // 지금 화면에 있는 것(블래스터·솟는 뼈)을 보고만 만든다. 판정에는 영향이 없고, 관전 화면에서도 똑같이 나온다.
-const fx = { parts: [], flash: 0, shake: 0, fired: new Set(), walls: new Set(), spin: false, spears: [], drops: [], fly: [], sweeps: [], floorUp: false, plats: [], onPlat: false, shots: 0 };
-function fxClear() { fx.parts.length = 0; fx.flash = 0; fx.shake = 0; fx.fired.clear(); fx.walls.clear(); fx.spin = false; fx.spears = []; fx.drops.length = 0; fx.fly = []; fx.sweeps = []; fx.floorUp = false; fx.plats = []; fx.onPlat = false; fx.shots = 0; }
-function fxAdd(x, y, vx, vy, life, color, size) { if (fx.parts.length < 400) fx.parts.push({ x, y, vx, vy, life, max: life, color, size }); }
+const fx = { parts: [], flash: 0, shake: 0, fired: new Set(), walls: new Set(), spin: false, spears: [], drops: [], fly: [], sweeps: [], floorUp: false, plats: [], onPlat: false, shots: 0, rings: [], trail: [] };
+function fxClear() { fx.parts.length = 0; fx.flash = 0; fx.shake = 0; fx.fired.clear(); fx.walls.clear(); fx.spin = false; fx.spears = []; fx.drops.length = 0; fx.fly = []; fx.sweeps = []; fx.floorUp = false; fx.plats = []; fx.onPlat = false; fx.shots = 0; fx.rings.length = 0; fx.trail.length = 0; fx.last = null; }
+function fxAdd(x, y, vx, vy, life, color, size, star, drag) { if (fx.parts.length < 700) fx.parts.push({ x, y, vx, vy, life, max: life, color, size, star: !!star, drag: drag || 0 }); }
+function fxRing(x, y, color, r, life) { if (fx.rings.length < 30) fx.rings.push({ x, y, color, r, life, max: life }); }   // 퍼져 나가는 충격파
 function fxGather(x, y, color, dt) {   // 충전: 둘레에서 입으로 빨려 드는 빛 알갱이
   for (let n = dt * 70 + Math.random(); n >= 1; n--) {
     const a = Math.random() * Math.PI * 2, r = 28 + Math.random() * 24, life = 0.24 + Math.random() * 0.12;
-    fxAdd(x + Math.cos(a) * r, y + Math.sin(a) * r, -Math.cos(a) * r / life, -Math.sin(a) * r / life, life, color, Math.random() < 0.4 ? 6 : 4);
+    fxAdd(x + Math.cos(a) * r, y + Math.sin(a) * r, -Math.cos(a) * r / life, -Math.sin(a) * r / life, life, Math.random() < 0.25 ? '#ffffff' : color, Math.random() < 0.4 ? 6 : 4, Math.random() < 0.15);
   }
 }
 function fxBurst(x, y, ang, spread, count, color, speed) {   // ang 방향으로 튀는 파편
-  for (let i = 0; i < count; i++) {
-    const a = ang + (Math.random() - 0.5) * spread, v = speed * (0.4 + Math.random() * 0.8);
-    fxAdd(x, y, Math.cos(a) * v, Math.sin(a) * v, 0.28 + Math.random() * 0.3, color, Math.random() < 0.4 ? 6 : 4);
+  for (let i = Math.floor(count * 1.6 + Math.random()); i > 0; i--) {
+    const a = ang + (Math.random() - 0.5) * spread, v = speed * (0.5 + Math.random() * 1.1), r = Math.random();
+    fxAdd(x, y, Math.cos(a) * v, Math.sin(a) * v, 0.3 + Math.random() * 0.45, r < 0.2 ? '#ffffff' : color, r < 0.45 ? 6 : 4, r > 0.82, 2.2);
   }
 }
 // 초록 영혼: 방패에 막힌 뼈는 튕겨 나가 상자 바닥으로 떨어진다. 방패 앞에서 사라진 창을 찾으므로 관전 화면에서도 똑같다
@@ -1362,7 +1363,7 @@ function fxShield(dt) {
     const ux = [0, 1, 0, -1][old.dir], uy = [-1, 0, 1, 0][old.dir];   // 가운데에서 창이 온 쪽
     const x = IN.x + IN.w / 2 + ux * (SHIELD_D + 8), y = IN.y + IN.h / 2 + uy * (SHIELD_D + 8), side = Math.random() < 0.5 ? -1 : 1;
     fx.drops.push({ x, y, vx: ux * 60 + side * (25 + Math.random() * 45), vy: uy * 40 - 120, a: ux ? 0 : Math.PI / 2, va: side * (7 + Math.random() * 6), life: DROP.life });
-    fxBurst(x, y, Math.atan2(uy, ux), 2.6, 8, '#8fb4ff', 120);
+    fxBurst(x, y, Math.atan2(uy, ux), 2.6, 14, '#8fb4ff', 160); fxRing(x, y, '#9fc2ff', 26, 0.28);
   }
   fx.spears = spears.map(s => ({ dir: s.dir, pos: s.pos }));
   const floor = IN.y + IN.h - 4, left = IN.x + 4, right = IN.x + IN.w - 4;
@@ -1400,7 +1401,7 @@ function fxMore(dt) {
       }
     } else if (old.type !== b.type) {   // 노랑 총에 맞음
       for (let i = 0; i < 18; i++) fxBurst(b.x + Math.random() * b.w, b.y + b.h / 2, Math.random() * Math.PI * 2, 1, 1, color, 150);
-      fx.shake = Math.max(fx.shake, 0.1);
+      fx.shake = Math.max(fx.shake, 0.1); fxRing(b.x + b.w / 2, b.y + b.h / 2, color, 40, 0.35);
     }
     for (let n = fxSome(dt * (wall ? 55 : 26)); n > 0 && (dx || dy); n--) {   // 지나온 쪽에 남는 꼬리
       const px = b.x + Math.random() * b.w, py = b.y + Math.random() * b.h;
@@ -1408,7 +1409,7 @@ function fxMore(dt) {
     }
   }
   fx.fly = now;
-  if (entered && soulMode === 'orange') fx.shake = Math.max(fx.shake, 0.14);   // 뼈벽은 크니까 화면도 흔든다
+  if (entered && soulMode === 'orange') { fx.shake = Math.max(fx.shake, 0.14); fxRing(heart.x + HW / 2, heart.y + HH / 2, '#ffb347', 34, 0.3); }   // 뼈벽은 크니까 화면도 흔든다
   // ⑧ 총구 불꽃과 탄 꼬리
   if (shots.length > fx.shots) fxBurst(heart.x + HW / 2, heart.y, -Math.PI / 2, 2, 7, '#ffff55', 130);
   fx.shots = shots.length;
@@ -1418,6 +1419,7 @@ function fxMore(dt) {
   if (up && !fx.floorUp) {
     for (let i = 0; i < 22; i++) { const x = IN.x + (i + Math.random()) / 22 * IN.w; fxBurst(x, IN.y + IN.h - FLOORP.h, -Math.PI / 2, 1.2, 1, '#ffe27a', 170); fxBurst(x, IN.y + IN.h - FLOORP.h, -Math.PI / 2, 2.6, 1, '#ff9a3c', 110); }
     fx.shake = Math.max(fx.shake, 0.3); fx.flash = Math.max(fx.flash, 0.4);
+    fxRing(IN.x + IN.w / 2, IN.y + IN.h, '#ffe27a', 100, 0.45); fxRing(IN.x + IN.w / 2, IN.y + IN.h, '#ff9a3c', 70, 0.55);
   }
   fx.floorUp = up;
   // ⑥ 좌우로 오가는 주황 뼈: 꼬리와, 벽에 튕길 때의 불꽃
@@ -1426,6 +1428,7 @@ function fxMore(dt) {
     const old = fx.sweeps[i], x = o.ox + BONE_W / 2;
     let dx = old ? old.dx : 0;
     if (old && o.ox !== old.ox) dx = Math.sign(o.ox - old.ox);
+    if (old && old.dx && dx && dx !== old.dx) fxRing(dx > 0 ? IN.x : IN.x + IN.w, IN.y + IN.h / 2, '#ffae33', 44, 0.3);
     if (old && old.dx && dx && dx !== old.dx) for (let n = 0; n < 12; n++) fxBurst(dx > 0 ? IN.x : IN.x + IN.w, IN.y + Math.random() * IN.h, dx > 0 ? 0 : Math.PI, 1.6, 1, '#ffae33', 140);
     if (fxSome(dt * 34)) fxAdd(x - dx * 7, IN.y + Math.random() * IN.h, -dx * 30, 0, 0.22, '#ffae33', 3);
     return { ox: o.ox, dx };
@@ -1437,7 +1440,7 @@ function fxMore(dt) {
   });
   fx.plats = plats.map(p => p.y);
   const on = plats.some(p => Math.abs(heart.y + HH - p.y) < 1.5 && heart.x + HW - 3 > p.x && heart.x + 3 < p.x + p.w);
-  if (on && !fx.onPlat) { fxBurst(heart.x + 2, heart.y + HH, Math.PI, 0.9, 5, '#5cf07a', 90); fxBurst(heart.x + HW - 2, heart.y + HH, 0, 0.9, 5, '#5cf07a', 90); }
+  if (on && !fx.onPlat) { fxRing(heart.x + HW / 2, heart.y + HH, '#5cf07a', 22, 0.25); fxBurst(heart.x + 2, heart.y + HH, Math.PI, 0.9, 5, '#5cf07a', 90); fxBurst(heart.x + HW - 2, heart.y + HH, 0, 0.9, 5, '#5cf07a', 90); }
   fx.onPlat = on;
 }
 
@@ -1454,7 +1457,7 @@ function fxUpdate(dt) {
     if (b.t > BL.SLIDE && b.t < BL.FIRE0) fxGather(mx, my, '#5fd4ff', dt);
     if (b.t >= BL.FIRE0 && b.t <= BL.FIRE1) {
       const key = b.side + Math.round(b.tgt); fired.add(key);
-      if (!fx.fired.has(key)) { fxBurst(mx, my, ang, 2.4, 34, '#8fe3ff', 230); fx.flash = 0.8; fx.shake = 0.22; }
+      if (!fx.fired.has(key)) { fxBurst(mx, my, ang, 2.4, 34, '#8fe3ff', 230); fx.flash = 0.8; fx.shake = 0.22; fxRing(mx, my, '#8fe3ff', 46, 0.35); fxRing(mx, my, '#ffffff', 26, 0.25); }
       for (let n = dt * 40 + Math.random(); n >= 1; n--) {   // 빔을 따라 흩날리는 빛
         const along = Math.random() * BOX.w, edge = (Math.random() < 0.5 ? -1 : 1) * beamTh(b) / 2, out = Math.sign(edge) * (20 + Math.random() * 40);
         if (b.side === 'top') fxAdd(b.tgt + edge, BOX.y + along, out, 60, 0.22, '#8fe3ff', 4);
@@ -1472,7 +1475,7 @@ function fxUpdate(dt) {
       if (st.u < 0) fxGather(cx + Math.cos(a) * (SPIN.r - 22), cy + Math.sin(a) * (SPIN.r - 22), '#5fd4ff', dt * 0.5);
       if (firing && !fx.spin) fxBurst(cx + Math.cos(a) * (SPIN.r - 20), cy + Math.sin(a) * (SPIN.r - 20), a + Math.PI, 1.6, 12, '#8fe3ff', 190);
     }
-    if (firing && !fx.spin) { fx.flash = 1; fx.shake = 0.35; }
+    if (firing && !fx.spin) { fx.flash = 1; fx.shake = 0.35; fxRing(cx, cy, '#ffffff', 110, 0.45); fxRing(cx, cy, '#8fe3ff', 75, 0.55); }
     fx.spin = firing;
   } else fx.spin = false;
   // 솟는 뼈: 벽에서 뚫고 나오는 순간 먼지와 파편
@@ -1490,13 +1493,34 @@ function fxUpdate(dt) {
       fxBurst(x + w * u, y + h * u, up, 2.6, 1, '#ff9a3c', 170);
     }
     fx.shake = Math.max(fx.shake, 0.12);
+    fxRing(x + w / 2 + ex, y + h / 2 + ey, '#ffe27a', 70, 0.35);
   }
   fx.walls = walls;
   for (let i = fx.parts.length - 1; i >= 0; i--) {
     const p = fx.parts[i];
     p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt;
+    if (p.drag) { const k = Math.max(0, 1 - p.drag * dt); p.vx *= k; p.vy = p.vy * k + 70 * dt; }
     if (p.life <= 0) fx.parts.splice(i, 1);
   }
+  for (let i = fx.rings.length - 1; i >= 0; i--) if ((fx.rings[i].life -= dt) <= 0) fx.rings.splice(i, 1);
+  fxTrail(dt);
+}
+// 하트 잔상: 지나온 자리에 옅은 하트가 잠깐 남는다. 관전 화면은 위치가 띄엄띄엄 오므로 사이를 채운다
+const TRAIL = { life: 0.28, gap: 3 };
+function fxTrail(dt) {
+  for (let i = fx.trail.length - 1; i >= 0; i--) if ((fx.trail[i].life -= dt) <= 0) fx.trail.splice(i, 1);
+  const last = fx.last, x = heart.x, y = heart.y;
+  if (!last || Math.hypot(x - last.x, y - last.y) > 60) { fx.last = { x, y }; return; }   // 순간이동은 잇지 않는다
+  const d = Math.hypot(x - last.x, y - last.y);
+  if (d < TRAIL.gap) return;
+  const flip = soulMode === 'yellow' || (soulMode === 'blue' && gdir === 2), n = Math.floor(d / TRAIL.gap);
+  for (let i = 0; i < n; i++) {
+    const u = i / n;
+    fx.trail.push({ x: last.x + (x - last.x) * u, y: last.y + (y - last.y) * u, color: SOUL_COL[soulMode], flip, life: TRAIL.life - (1 - u) * dt });
+  }
+  while (fx.trail.length > 40) fx.trail.shift();
+  if (Math.random() < 0.25) fxAdd(x + Math.random() * HW, y + Math.random() * HH, 0, 12, 0.3, SOUL_COL[soulMode], 3, true);
+  fx.last = { x, y };
 }
 const fxOffset = () => fx.shake > 0 ? [Math.round((Math.random() * 2 - 1) * fx.shake * 18), Math.round((Math.random() * 2 - 1) * fx.shake * 18)] : [0, 0];
 function drawFx() {
@@ -1505,11 +1529,37 @@ function drawFx() {
     g0.fillStyle = '#fff'; g0.fillRect(-13, -3, 26, 6); g0.fillRect(-13, -BONE_W / 2, 6, BONE_W); g0.fillRect(7, -BONE_W / 2, 6, BONE_W);
     g0.restore();
   }
-  if (fx.flash > 0) { g0.fillStyle = 'rgba(255,255,255,' + (fx.flash * 0.6).toFixed(3) + ')'; g0.fillRect(IN.x, IN.y, IN.w, IN.h); }
-  for (const p of fx.parts) {
-    g0.globalAlpha = Math.min(1, p.life / p.max * 1.6); g0.fillStyle = p.color;
-    g0.fillRect(Math.round(p.x - p.size / 2), Math.round(p.y - p.size / 2), p.size, p.size);
+  g0.save();
+  g0.globalCompositeOperation = 'lighter';   // 빛은 겹칠수록 밝아진다
+  // 쏘고 있는 빔 둘레의 은은한 빛
+  const flicker = 0.8 + Math.random() * 0.4;
+  g0.fillStyle = '#2aa8ff';
+  for (const bl of blasters) {
+    const th = beamTh(bl); if (!th) continue;
+    for (const [k, al] of [[2.1, 0.1], [1.5, 0.16]]) {
+      g0.globalAlpha = al * flicker;
+      if (bl.side === 'top') g0.fillRect(bl.tgt - th * k / 2, IN.y, th * k, IN.h); else g0.fillRect(IN.x, bl.tgt - th * k / 2, IN.w, th * k);
+    }
   }
+  if (fx.flash > 0) { g0.globalAlpha = fx.flash * 0.45; g0.fillStyle = '#ffffff'; g0.fillRect(IN.x, IN.y, IN.w, IN.h); g0.globalAlpha = fx.flash * 0.3; g0.fillStyle = '#3a8cff'; g0.fillRect(IN.x - 8, IN.y - 8, IN.w + 16, IN.h + 16); }
+  for (const r of fx.rings) {
+    const u = 1 - r.life / r.max, radius = 4 + r.r * (1 - (1 - u) * (1 - u));
+    g0.strokeStyle = r.color;
+    for (const [lw, al] of [[9, 0.18], [3, 0.8]]) { g0.globalAlpha = al * (1 - u); g0.lineWidth = lw * (1 - u * 0.6); g0.beginPath(); g0.arc(r.x, r.y, radius, 0, Math.PI * 2); g0.stroke(); }
+  }
+  for (const p of fx.parts) {
+    const al = Math.min(1, p.life / p.max * 1.6), x = Math.round(p.x), y = Math.round(p.y), z = p.size;
+    g0.fillStyle = p.color;
+    g0.globalAlpha = al * 0.22; g0.fillRect(x - z * 1.3, y - z * 1.3, z * 2.6, z * 2.6);   // 번지는 빛
+    g0.globalAlpha = al;
+    if (p.star) { const L = Math.round(z * 1.8); g0.fillRect(x - L, y - 1, L * 2, 2); g0.fillRect(x - 1, y - L, 2, L * 2); }   // 반짝이 별
+    g0.fillRect(x - z / 2, y - z / 2, z, z);
+  }
+  g0.restore();
+  g0.globalAlpha = 1;
+}
+function drawTrail() {
+  for (const t of fx.trail) { g0.globalAlpha = Math.max(0, t.life / TRAIL.life) * 0.45; drawHeartAt(t.x, t.y, t.color, t.flip); }
   g0.globalAlpha = 1;
 }
 
@@ -2705,6 +2755,7 @@ function draw() {
   drawBlasters();
   drawSpin();
   drawFx();
+  if (state === 'enemy') drawTrail();
 
   // 하트: 전투 중에만 상자 안에서 움직임 (맞은 직후엔 깜빡임)
   if (state === 'enemy' && !(hitFlash > 0 && Math.floor(performance.now() / 50) % 2))
