@@ -1338,8 +1338,8 @@ function drawBlasters() {
 
 // ===== 공격 연출: 입자, 번쩍임, 화면 흔들림 =====
 // 지금 화면에 있는 것(블래스터·솟는 뼈)을 보고만 만든다. 판정에는 영향이 없고, 관전 화면에서도 똑같이 나온다.
-const fx = { parts: [], flash: 0, shake: 0, fired: new Set(), walls: new Set(), spin: false, spears: [], drops: [], fly: [], sweeps: [], floorUp: false, plats: [], onPlat: false, shots: 0, rings: [], trail: [] };
-function fxClear() { fx.parts.length = 0; fx.flash = 0; fx.shake = 0; fx.fired.clear(); fx.walls.clear(); fx.spin = false; fx.spears = []; fx.drops.length = 0; fx.fly = []; fx.sweeps = []; fx.floorUp = false; fx.plats = []; fx.onPlat = false; fx.shots = 0; fx.rings.length = 0; fx.trail.length = 0; fx.last = null; }
+const fx = { parts: [], flash: 0, shake: 0, fired: new Set(), walls: new Set(), spin: false, spears: [], drops: [], fly: [], sweeps: [], floorUp: false, plats: [], onPlat: false, shots: 0, rings: [], trail: [], bones: [] };
+function fxClear() { fx.parts.length = 0; fx.flash = 0; fx.shake = 0; fx.fired.clear(); fx.walls.clear(); fx.spin = false; fx.spears = []; fx.drops.length = 0; fx.fly = []; fx.sweeps = []; fx.floorUp = false; fx.plats = []; fx.onPlat = false; fx.shots = 0; fx.rings.length = 0; fx.trail.length = 0; fx.last = null; fx.bones = []; }
 function fxAdd(x, y, vx, vy, life, color, size, star, drag) { if (fx.parts.length < 700) fx.parts.push({ x, y, vx, vy, life, max: life, color, size, star: !!star, drag: drag || 0 }); }
 function fxRing(x, y, color, r, life) { if (fx.rings.length < 30) fx.rings.push({ x, y, color, r, life, max: life }); }   // 퍼져 나가는 충격파
 function fxGather(x, y, color, dt) {   // 충전: 둘레에서 입으로 빨려 드는 빛 알갱이
@@ -1444,11 +1444,44 @@ function fxMore(dt) {
   fx.onPlat = on;
 }
 
+// ③ 천장·바닥 뼈: 오른쪽에서 튀어 들어올 때의 불꽃, 뼈 끝의 꼬리, 파란 뼈의 일렁임, 피했을 때의 반짝임
+function fxPair(dt) {
+  const now = [];
+  for (const b of bones) {
+    if (b.h === undefined) continue;
+    const blue = b.type === 'blue', color = blue ? '#35c4ff' : '#ffd76a';
+    const tip = b.from === 'floor' ? IN.y + IN.h - b.h : IN.y + b.h;   // 틈을 향한 뼈 끝
+    const old = fx.bones.find(o => o.type === b.type && o.from === b.from && o.h === b.h && o.x >= b.x - 0.1 && o.x - b.x < 40);
+    if (!old) {
+      const x = IN.x + IN.w;
+      if (blue) {
+        for (let i = 0; i < 22; i++) fxBurst(x, IN.y + (i + Math.random()) / 22 * IN.h, Math.PI, 1.4, 1, color, 150);
+        fxRing(x, IN.y + IN.h / 2, color, 70, 0.35); fx.flash = Math.max(fx.flash, 0.35); fx.shake = Math.max(fx.shake, 0.16);
+      } else {
+        fxBurst(x, tip, Math.PI, 2.2, 8, color, 150); fxBurst(x, b.from === 'floor' ? IN.y + IN.h : IN.y, Math.PI, 1.6, 4, '#ff9a3c', 110);
+        fxRing(x, tip, color, 24, 0.25);
+      }
+    } else if (old.x >= heart.x && b.x < heart.x) {   // 하트를 지나쳐 갔다
+      const y = blue ? heart.y + HH / 2 : tip;
+      for (let i = 0; i < 5; i++) fxAdd(heart.x + Math.random() * HW, y + (Math.random() - 0.5) * 10, -40 - Math.random() * 60, (Math.random() - 0.5) * 50, 0.35, blue ? '#bff0ff' : '#ffffff', 3, true, 2);
+    }
+    if (b.x < IN.x + IN.w - 2 && b.x > IN.x) {
+      for (let n = fxSome(dt * (blue ? 60 : 30)); n > 0; n--) {
+        const y = blue ? IN.y + Math.random() * IN.h : tip + (Math.random() - 0.5) * 8;
+        fxAdd(b.x + BONE_W + Math.random() * 4, y, 30 + Math.random() * 40, 0, 0.22, Math.random() < 0.3 ? '#ffffff' : color, Math.random() < 0.3 ? 4 : 3, blue && Math.random() < 0.15);
+      }
+    }
+    now.push({ x: b.x, type: b.type, from: b.from, h: b.h });
+  }
+  fx.bones = now;
+}
+
 function fxUpdate(dt) {
   if (!(state === 'enemy' || (state === 'live' && live && live.frame && live.frame.s === 'enemy'))) { fxClear(); return; }
   fx.flash = Math.max(0, fx.flash - dt * 6); fx.shake = Math.max(0, fx.shake - dt);
   fxShield(dt);
   fxMore(dt);
+  fxPair(dt);
   // 가로·세로 블래스터
   const fired = new Set();
   for (const b of blasters) {
@@ -1531,6 +1564,22 @@ function drawFx() {
   }
   g0.save();
   g0.globalCompositeOperation = 'lighter';   // 빛은 겹칠수록 밝아진다
+  // ③ 날아오는 뼈 둘레의 빛: 흰 뼈는 끝이 빛나고, 파란 뼈는 온몸이 일렁인다
+  if (bones.length) {
+    g0.save(); g0.beginPath(); g0.rect(IN.x, IN.y, IN.w, IN.h); g0.clip();
+    const wave = 0.5 + 0.5 * Math.sin(performance.now() / 90);
+    for (const b of bones) {
+      if (b.h === undefined) continue;
+      const top = b.from === 'floor' ? IN.y + IN.h - b.h : IN.y, tip = b.from === 'floor' ? top : top + b.h;
+      g0.fillStyle = b.type === 'blue' ? '#1e9bff' : '#ffb347';
+      for (const [pad, al] of [[8, 0.08], [3, 0.16]]) {
+        g0.globalAlpha = al * (b.type === 'blue' ? 1 + wave : 0.8);
+        g0.fillRect(b.x - pad, top - pad, BONE_W + pad * 2, b.h + pad * 2);
+        g0.fillRect(b.x - pad * 1.5, tip - pad, BONE_W + pad * 3, pad * 2);
+      }
+    }
+    g0.restore();
+  }
   // 쏘고 있는 빔 둘레의 은은한 빛
   const flicker = 0.8 + Math.random() * 0.4;
   g0.fillStyle = '#2aa8ff';
