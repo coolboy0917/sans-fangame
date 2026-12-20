@@ -2932,7 +2932,8 @@ function botForecast() {   // 앞으로 매 프레임의 위험한 것들
           rects.push({ x: o.ox, y: IN.y, w: BONE_W, h: IN.h, type: 'orange' });
         }
         const low = IN.y + IN.h - FLOORP.h, travel = IN.h - FLOORP.h;
-        plat = plats.map(p => { let y = p.y + p.vy * t; if (y >= low) y -= travel; return y; });
+        plat = plats.map(p => { let y = p.y + p.vy * (t - BOT.dt);   // 이번 프레임 몫은 이미 옮겨져 있다
+          if (y >= low) y -= travel; return y; });
       }
       if (opn.spin) { const st = spinState(opn.spin.s + t); if (st.firing) spin = st; }
     }
@@ -3226,12 +3227,14 @@ const TOUCH = matchMedia('(pointer: coarse)').matches || /[?&]touch/.test(locati
 
 updateBlinkSprite();
 uiBar.style.display = 'none';   // 제목 화면에서는 연습용 버튼을 숨긴다
-let last = performance.now();
+let last = performance.now(), demoLeft = 0;   // demoLeft: 보기에서 아직 1/60초가 안 되어 남겨 둔 시간
 function loop(now) {
   // 화면 갱신이 느려져도(프레임이 적어도) 게임 속도는 그대로: 시간을 잘게 나눠 여러 번 갱신한다
   let dt = Math.min(0.5, (now - last) / 1000);
   last = now;
-  while (dt > 1e-6) { const s = Math.min(dt, 1 / 60); update(s); dt -= s; }
+  if (demo) {   // 보기: 자동 회피가 1/60초 단위로 앞을 내다보므로, 화면 주사율이 달라도 꼭 그 단위로만 진행한다
+    for (demoLeft += dt; demoLeft > 1 / 60 - 1e-4; demoLeft -= 1 / 60) update(1 / 60);
+  } else while (dt > 1e-6) { const s = Math.min(dt, 1 / 60); update(s); dt -= s; }
   draw();
   requestAnimationFrame(loop);
 }
