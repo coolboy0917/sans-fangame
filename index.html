@@ -1338,8 +1338,8 @@ function drawBlasters() {
 
 // ===== 공격 연출: 입자, 번쩍임, 화면 흔들림 =====
 // 지금 화면에 있는 것(블래스터·솟는 뼈)을 보고만 만든다. 판정에는 영향이 없고, 관전 화면에서도 똑같이 나온다.
-const fx = { parts: [], flash: 0, shake: 0, fired: new Set(), walls: new Set(), spin: false };
-function fxClear() { fx.parts.length = 0; fx.flash = 0; fx.shake = 0; fx.fired.clear(); fx.walls.clear(); fx.spin = false; }
+const fx = { parts: [], flash: 0, shake: 0, fired: new Set(), walls: new Set(), spin: false, spears: [], drops: [] };
+function fxClear() { fx.parts.length = 0; fx.flash = 0; fx.shake = 0; fx.fired.clear(); fx.walls.clear(); fx.spin = false; fx.spears = []; fx.drops.length = 0; }
 function fxAdd(x, y, vx, vy, life, color, size) { if (fx.parts.length < 400) fx.parts.push({ x, y, vx, vy, life, max: life, color, size }); }
 function fxGather(x, y, color, dt) {   // 충전: 둘레에서 입으로 빨려 드는 빛 알갱이
   for (let n = dt * 70 + Math.random(); n >= 1; n--) {
@@ -1353,9 +1353,35 @@ function fxBurst(x, y, ang, spread, count, color, speed) {   // ang 방향으로
     fxAdd(x, y, Math.cos(a) * v, Math.sin(a) * v, 0.28 + Math.random() * 0.3, color, Math.random() < 0.4 ? 6 : 4);
   }
 }
+// 초록 영혼: 방패에 막힌 뼈는 튕겨 나가 상자 바닥으로 떨어진다. 방패 앞에서 사라진 창을 찾으므로 관전 화면에서도 똑같다
+const DROP = { life: 1.1, gravity: 620 };
+function fxShield(dt) {
+  if (soulMode === 'green') for (const old of fx.spears) {
+    if (old.dir !== shield || old.pos > SHIELD_D + 18) continue;
+    if (spears.some(s => s.dir === old.dir && s.pos <= old.pos + 0.1 && s.pos > old.pos - 30)) continue;   // 아직 날아오는 중
+    const ux = [0, 1, 0, -1][old.dir], uy = [-1, 0, 1, 0][old.dir];   // 가운데에서 창이 온 쪽
+    const x = IN.x + IN.w / 2 + ux * (SHIELD_D + 8), y = IN.y + IN.h / 2 + uy * (SHIELD_D + 8), side = Math.random() < 0.5 ? -1 : 1;
+    fx.drops.push({ x, y, vx: ux * 60 + side * (25 + Math.random() * 45), vy: uy * 40 - 120, a: ux ? 0 : Math.PI / 2, va: side * (7 + Math.random() * 6), life: DROP.life });
+    fxBurst(x, y, Math.atan2(uy, ux), 2.6, 8, '#8fb4ff', 120);
+  }
+  fx.spears = spears.map(s => ({ dir: s.dir, pos: s.pos }));
+  const floor = IN.y + IN.h - 4, left = IN.x + 4, right = IN.x + IN.w - 4;
+  for (let i = fx.drops.length - 1; i >= 0; i--) {
+    const d = fx.drops[i];
+    d.life -= dt; if (d.life <= 0) { fx.drops.splice(i, 1); continue; }
+    d.vy += DROP.gravity * dt; d.x += d.vx * dt; d.y += d.vy * dt; d.a += d.va * dt;
+    if (d.x < left || d.x > right) { d.x = Math.max(left, Math.min(right, d.x)); d.vx = -d.vx * 0.5; }
+    if (d.y > floor) {   // 바닥에 닿으면 조금 튀다가 눕는다
+      d.y = floor;
+      if (d.vy > 90) { d.vy = -d.vy * 0.32; d.vx *= 0.6; d.va *= 0.5; }
+      else { d.vy = 0; d.vx = 0; d.va = 0; d.a = 0; }
+    }
+  }
+}
 function fxUpdate(dt) {
   if (!(state === 'enemy' || (state === 'live' && live && live.frame && live.frame.s === 'enemy'))) { fxClear(); return; }
   fx.flash = Math.max(0, fx.flash - dt * 6); fx.shake = Math.max(0, fx.shake - dt);
+  fxShield(dt);
   // 가로·세로 블래스터
   const fired = new Set();
   for (const b of blasters) {
@@ -1410,6 +1436,11 @@ function fxUpdate(dt) {
 }
 const fxOffset = () => fx.shake > 0 ? [Math.round((Math.random() * 2 - 1) * fx.shake * 18), Math.round((Math.random() * 2 - 1) * fx.shake * 18)] : [0, 0];
 function drawFx() {
+  for (const d of fx.drops) {   // 떨어지는 뼈
+    g0.save(); g0.globalAlpha = Math.min(1, d.life * 3); g0.translate(Math.round(d.x), Math.round(d.y)); g0.rotate(d.a);
+    g0.fillStyle = '#fff'; g0.fillRect(-13, -3, 26, 6); g0.fillRect(-13, -BONE_W / 2, 6, BONE_W); g0.fillRect(7, -BONE_W / 2, 6, BONE_W);
+    g0.restore();
+  }
   if (fx.flash > 0) { g0.fillStyle = 'rgba(255,255,255,' + (fx.flash * 0.6).toFixed(3) + ')'; g0.fillRect(IN.x, IN.y, IN.w, IN.h); }
   for (const p of fx.parts) {
     g0.globalAlpha = Math.min(1, p.life / p.max * 1.6); g0.fillStyle = p.color;
