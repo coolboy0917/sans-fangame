@@ -928,6 +928,19 @@ function openFall() {
 }
 function openLastEnd() { opn.fly = null; bones.length = 0; shots.length = 0; }
 
+// --- 10) 파랑 블래스터 사격: 세로 광선은 하트가 있던 자리를 겨냥해 1초 뒤에 쏘고(옆으로 비킨다), 가로 광선은 바닥을 훑는다(뛰어넘는다) ---
+const SHOOT = { every: 2.0, first: 0.9, comboGap: 0.6, low: 14, spread: 62, waves: ['aim', 'low', 'twin', 'low', 'combo', 'twin', 'combo', 'combo'] };   // low: 바닥 광선 중심이 바닥에서 얼마나 위인가 / spread: 두 번째 세로 광선과의 거리
+function openShoot() { bones.length = 0; opn.fly = null; opn.spin = null; opn.floor = null; plats.length = 0; blasters.length = 0; setSoul('blue'); openGravity(0); }
+function shootWave(kind) {
+  const cx = Math.round(heart.x + HW / 2), mid = IN.x + IN.w / 2;
+  const aim = x => blasters.push({ side: 'top', tgt: Math.round(Math.max(IN.x + 8, Math.min(IN.x + IN.w - 8, x))), t: 0 });
+  const low = () => blasters.push({ side: Math.random() < 0.5 ? 'left' : 'right', tgt: IN.y + IN.h - SHOOT.low, t: 0 });
+  if (kind === 'aim') aim(cx);
+  else if (kind === 'twin') { aim(cx); aim(cx + (cx < mid ? 1 : -1) * SHOOT.spread); }   // 자리가 더 넓은 쪽에 두 번째 광선: 두 광선 사이나 반대쪽으로 피한다
+  else low();
+  sfx('warn');
+}
+
 // --- 8) 주황 영혼: 틈이 하나 뚫린 뼈벽이 양옆과 위아래에서 번갈아 날아온다. 멈출 수 없으니 방향을 바꿔 틈에 맞춰 지나간다 ---
 const WALL = { phases: [{ count: 5, every: 1.8, speed: 60, gap: 54 }, { count: 6, every: 1.5, speed: 72, gap: 48 }], edge: 14 };   // count: 벽 수 / every: 간격(초) / speed: px/초 / gap: 틈(px). 뒤의 것이 더 빠르고 좁다. edge: 틈 양옆에 남는 뼈의 최소 길이
 function openOrangeWalls() {
@@ -1020,6 +1033,16 @@ function yellowSection(G) {   // 노랑 사격
   OPEN_EVENTS.push([G + YEL.dur, () => openLastEnd()]);
   return G + YEL.dur;
 }
+function shootSection(S) {   // ⑩ 파랑 블래스터 사격: 하트를 겨냥한 세로 광선과 바닥을 훑는 가로 광선 (오프닝이 끝난 뒤 첫 차례에 나온다)
+  OPEN_EVENTS.push([S, () => openShoot()]);
+  let at = S + SHOOT.first;
+  SHOOT.waves.forEach(k => {
+    OPEN_EVENTS.push([at, () => shootWave(k)]);
+    if (k === 'combo') OPEN_EVENTS.push([at + SHOOT.comboGap, () => shootWave('aim')]);   // 바닥 광선을 뛰어넘은 뒤 바로 세로 광선이 온다
+    at += SHOOT.every;
+  });
+  return at - SHOOT.every + 1.85 + SHOOT.comboGap + 0.3;   // 1.85 = 블래스터가 나타나서 사라질 때까지
+}
 function orangeSection(O) {   // 주황 뼈벽: 옆 벽과 위아래 벽이 번갈아 온다 (어느 쪽에서 올지는 무작위)
   OPEN_EVENTS.push([O, () => openOrangeWalls()]);
   let at = 0.8, end = at, n = Math.floor(Math.random() * 2);
@@ -1033,7 +1056,7 @@ function orangeSection(O) {   // 주황 뼈벽: 옆 벽과 위아래 벽이 번�
   OPEN_EVENTS.push([O + end + 0.2, () => openLastEnd()]);
   return O + end + 0.2;
 }
-// 연습에서 고를 수 있는 부분들 (p1~p9, all 은 처음부터 끝까지)
+// 연습에서 고를 수 있는 부분들 (p1~p10, all 은 처음부터 끝까지)
 const PARTS = {
   p1: { name: '① 솟는 뼈', build: () => riseSection(1.5, 0) + 0.8 },
   p2: { name: '② 초록 방패', build: () => greenSection(0.05) },
@@ -1044,7 +1067,8 @@ const PARTS = {
   p7: { name: '⑦ 보라 블래스터', build: () => purpleSection(0.05) },
   p8: { name: '⑧ 노랑 사격', build: () => yellowSection(0.05) },
   p9: { name: '⑨ 주황 뼈벽', build: () => orangeSection(0.05) },
-  all: { name: '⑩ 오프닝 전체', build: () => {
+  p10: { name: '⑩ 파랑 블래스터', build: () => shootSection(0.05) },
+  all: { name: '⑪ 오프닝 전체', build: () => {
     const a = riseSection(1.5, GREEN_AFTER), b = pairSection(a + 1.1), c = spinSection(b), d = skySection(c), e = floorSection(d), f = purpleSection(e + 0.5), g = yellowSection(f);
     return orangeSection(g);
   } },
@@ -1761,7 +1785,7 @@ function stopPractice() { if (state === 'enemy') { endEnemy(); streakEnd(); } } 
 // ---- 연습: 샌즈의 턴이 되면 어떤 공격을 연습할지 버튼으로 고른다 ----
 let pickIdx = 0;
 const PICK = { cols: 4, w: MIN.w / 4, h: MIN.h / 3 };
-const pickCount = () => PART_IDS.length + 1;   // 공격 10개 + '뒤로'
+const pickCount = () => PART_IDS.length + 1;   // 공격 11개 + '뒤로' (4칸 x 3줄에 꼭 맞는다)
 const pickCols = () => TOUCH ? 3 : PICK.cols;   // 휴대폰에서는 세 칸짜리 큰 버튼
 const pickRect = i => TOUCH ? [188 + (i % 3) * 104, 214 + Math.floor(i / 3) * 74, 100, 68]
   : [MIN.x + (i % PICK.cols) * PICK.w + 3, MIN.y + Math.floor(i / PICK.cols) * PICK.h + 3, PICK.w - 6, PICK.h - 6];
@@ -1792,8 +1816,9 @@ function resetGame() {
   setAttack('off'); setSoul(soulMode);
   menuIdx = 0; toMenu();
 }
-const nextTurn = () => {   // 샌즈의 턴. 연습: 어떤 공격을 할지 직접 고른다 / 시작(전투): 부분(①~⑧) 중 하나가 무작위로 나온다
+const nextTurn = () => {   // 샌즈의 턴. 연습: 어떤 공격을 할지 직접 고른다 / 시작(전투): 첫 차례는 ⑩, 그 뒤로는 부분(①~⑩) 중 하나가 무작위로 나온다
   if (practice) openPick();
+  else if (run && !run.shot) { run.shot = true; startPart('p10'); }   // 오프닝 다음 첫 차례는 항상 파랑 블래스터 사격
   else startPart(PART_IDS[Math.floor(Math.random() * (PART_IDS.length - 1))]);
 };
 
