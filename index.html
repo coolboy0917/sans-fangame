@@ -1720,7 +1720,7 @@ const FIGHT_INTRO = [
 ];
 const FIGHT_EYE_PAGE = FIGHT_INTRO.length - 1;   // 이 쪽(마지막 대사)을 말하기 직전에 샌즈가 눈을 감았다 뜨고, 뜨면 눈이 빛난다
 function startFight() {   // 시작 = 샌즈 전투 (메뉴를 고르면 샌즈가 공격한다)
-  practice = false; demo = false; uiBar.style.display = 'none'; resetGame(); castStart();
+  practice = false; demo = false; uiBar.style.display = 'none'; resetGame(); castStart(); shotNext = true;
   if (eyeMode !== 'normal') setEyes('normal');   // 전투는 눈이 보통인 채로 시작한다
   run = { mode: runMode, t: 0, dmg: 0, deaths: 0, active: false, cleared: false, over: false };
   if (FIGHT_INTRO.length) sansSay(FIGHT_INTRO, () => { startPart('all'); run.active = true; });   // 대사를 다 보면 메뉴 없이 곧바로 인트로 공격
@@ -1816,9 +1816,10 @@ function resetGame() {
   setAttack('off'); setSoul(soulMode);
   menuIdx = 0; toMenu();
 }
+let shotNext = false;   // 오프닝 뒤 첫 차례에 ⑩을 보여 줘야 하나 (클리어 기록을 남기면 run 이 비워지므로 따로 둔다)
 const nextTurn = () => {   // 샌즈의 턴. 연습: 어떤 공격을 할지 직접 고른다 / 시작(전투): 첫 차례는 ⑩, 그 뒤로는 부분(①~⑩) 중 하나가 무작위로 나온다
   if (practice) openPick();
-  else if (run && !run.shot) { run.shot = true; startPart('p10'); }   // 오프닝 다음 첫 차례는 항상 파랑 블래스터 사격
+  else if (shotNext) { shotNext = false; startPart('p10'); }   // 오프닝 다음 첫 차례는 항상 파랑 블래스터 사격
   else startPart(PART_IDS[Math.floor(Math.random() * (PART_IDS.length - 1))]);
 };
 
