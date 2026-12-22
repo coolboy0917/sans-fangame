@@ -753,37 +753,57 @@ function drawFinaleBeam() {
   g0.beginPath(); g0.arc(B.cx, y1, 30 * grow * (0.4 + 0.6 * fade), 0, Math.PI * 2); g0.fill();
   g0.restore();
 }
-// ===== 샌즈의 '두둥탁' 포즈: 양쪽 소매(팔)를 어깨에서 들어 올리고 손을 편다. 풀 때는 서서히 내려 손을 주머니에 넣는다 =====
-const ARM_RECTS = { L: [[0, 28, 19, 22], [0, 25, 14, 3]], R: [[36, 28, 19, 22], [40, 25, 15, 3]] };
-const ARM_PIV = { L: [15, 31], R: [39, 31] }, ARM_HAND = { L: [8, 47], R: [47, 47] }, ARM_ANG = { L: 42 * Math.PI / 180, R: -42 * Math.PI / 180 }, HAND_ANG = { L: 62 * Math.PI / 180, R: -62 * Math.PI / 180 };   // 팔은 양옆 아래로 벌리고, 손은 바깥쪽으로 쫙 편다
-function armParts(src) {   // 소매를 뺀 몸 / 왼 소매 / 오른 소매
-  const mk = () => { const c = document.createElement('canvas'); c.width = 55; c.height = 75; return c; };
-  const body = mk(), bx = body.getContext('2d'); bx.drawImage(src, 0, 0);
-  const out = { body };
-  for (const k of ['L', 'R']) {
-    const c = mk(), x = c.getContext('2d'); x.beginPath(); ARM_RECTS[k].forEach(r => x.rect(...r)); x.clip(); x.drawImage(src, 0, 0); out[k] = c;
-    ARM_RECTS[k].forEach(r => bx.clearRect(...r));
-  }
-  return out;
-}
-function drawHand(x, y, ang, k) {   // 소매 끝에서 펼쳐지는 흰 뼈 손
-  if (k <= 0.04) return;
-  const u = SK; g0.save(); g0.translate(x, y); g0.rotate(ang); g0.scale(k, k); g0.fillStyle = '#fff';
-  g0.fillRect(-3 * u, 0, 6 * u, 4 * u);
-  [[-3, 5], [-1.1, 6.5], [0.8, 6.5], [2.4, 5]].forEach(([fx, len]) => g0.fillRect(fx * u, 3 * u, 1.1 * u, len * u));   // 손가락
-  g0.fillRect(-4.8 * u, 0.5 * u, 1.8 * u, 3.4 * u);   // 엄지
-  g0.restore();
+// ===== 샌즈의 '두둥탁' 포즈: 참고 그림을 칸 그대로 옮긴 것 (# 흰색, b 파랑, g 회색, p 분홍, k 검정, . 투명) =====
+const POSE_ART = [
+  "...........kkkkkkkkk...........",
+  ".........kk#########kk.........",
+  "........k#############k........",
+  "........k#############k........",
+  ".......k###############k.......",
+  ".......k##kkk##########k.......",
+  ".......k##kkk##########k.......",
+  ".......k##kkk##k##kkk##k.......",
+  "........k#####kkk#####k........",
+  ".......kk#k#########k#kk.......",
+  ".......k##kkkkkkkkkkk##k.......",
+  ".......k###k#k#k#k#k###k.......",
+  ".......kkk##kkkkkkk##kkk.......",
+  "......kbkkkk#######kkkkbk......",
+  "..kkk.kbbggkkkkkkkkkggbbk.kkk..",
+  "kk###kkbbkgk###k###kgkbbkk###kk",
+  "k##kkbbbbbkgkkk#kkkgkbbbbbkk##k",
+  "kkkbbbbbkbkkk##k##kkkbkbbbbbkkk",
+  "..kkbbbbkbbbk#####kbbbkbbbbkk..",
+  "kk..kkkkbbbbkk###kkbbbbkkkk....",
+  "kk......kbbbk#####kbbbk........",
+  "kk......kbbbkkkkkkkbbbk........",
+  "kk......kkbbkkkkkkkbbkk........",
+  "kk......kkkkkkkkkkkkkkk........",
+  "kk.....kkkkkkkkkkkkkkkkk.......",
+  ".......kkkkkkkk.kkkkkkkk.......",
+  "........kkkkkk...kkkkkk........",
+  "......kkk####k...k####kkk......",
+  "......kppp##kk...kk##pppk......",
+  ".......kkkkk.......kkkkk.......",
+];
+const POSE_PAL = { '#': '#fff', b: '#3f7fd0', g: '#b8b8be', p: '#e98aa8', k: '#000' };
+const POSE_CELL = 2.35;   // 그림 한 칸 = 스프라이트 2.35칸 (서 있는 키를 평소 모습에 맞춘다)
+const poseCv = document.createElement('canvas'); poseCv.width = POSE_ART[0].length; poseCv.height = POSE_ART.length;
+POSE_ART.forEach((row, y) => { const x = poseCv.getContext('2d'); [...row].forEach((c, i) => { if (c === 'k' && y >= 23 && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => (POSE_ART[y + dy]?.[i + dx] ?? '.') === '.')) c = '#';   // 검은 바지는 검은 배경에 묻히므로 가장자리를 흰색으로
+  if (POSE_PAL[c]) { x.fillStyle = POSE_PAL[c]; x.fillRect(i, y, 1, 1); } }); });
+[5, 6].forEach(y => { const x = poseCv.getContext('2d'); x.fillStyle = '#000'; x.fillRect(18, y, 3, 1); });   // 빛나는 쪽 눈은 감지 않고 뜬 눈구멍으로
+function poseEyeShift() {   // 빛나는 눈을 평소 그림의 눈 자리에서 포즈 그림의 눈 자리로 옮기는 거리
+  const k = POSE_CELL * SK, x = SANS_X + 27 * SK - poseCv.width * k / 2, y = SANS_Y + 73 * SK - poseCv.height * k;
+  return [x + 19.5 * k - (SANS_X + SOCK_CX * SK), y + 6.5 * k - (SANS_Y + (SOCK_TOP + 5) * SK)];
 }
 function drawSansPose(p, t) {
-  const A = armParts(spr), B = armParts(sprBlink), dy = breatheDy(t);
-  drawIdle(g0, A.body, B.body, IDLE_BREATHE, t, SANS_X, SANS_Y, SK);
-  for (const k of ['L', 'R']) {
-    const [px, py] = ARM_PIV[k], ang = ARM_ANG[k] * p;
-    g0.save(); g0.translate(SANS_X + px * SK, SANS_Y + (py + dy) * SK); g0.rotate(ang);
-    g0.drawImage(A[k], -px * SK, -py * SK, 55 * SK, 75 * SK); g0.restore();
-    const [hx, hy] = ARM_HAND[k], vx = hx - px, vy = hy - py, c = Math.cos(ang), sn = Math.sin(ang);   // 소매 끝(손 자리)도 같이 돌린다
-    drawHand(SANS_X + (px + vx * c - vy * sn) * SK, SANS_Y + (py + dy + vx * sn + vy * c) * SK, ang + HAND_ANG[k] * p, clamp01((p - 0.08) * 3));
-  }
+  const a = clamp01(p / 0.6), dy = breatheDy(t);   // 손을 올리거나 내릴 때는 평소 모습과 서서히 겹친다
+  if (a < 1) { g0.save(); g0.globalAlpha = 1 - a; drawIdle(g0, spr, sprBlink, IDLE_BREATHE, t, SANS_X, SANS_Y, SK); g0.restore(); }
+  const k = POSE_CELL * SK, w = poseCv.width * k, h = poseCv.height * k;
+  g0.save(); g0.globalAlpha = a; g0.imageSmoothingEnabled = false;
+  const x = SANS_X + 27 * SK - w / 2, y = SANS_Y + 73 * SK - h + dy * SK;
+  g0.drawImage(poseCv, x, y, w, h);
+  g0.restore();
 }
 function drawFinAura(s, p) {   // 포즈 뒤에서 퍼지는 빛줄기
   const cx = SANS_X + 27 * SK, cy = SANS_Y + 38 * SK, now = performance.now() / 1000;
@@ -3001,7 +3021,8 @@ function draw() {
   if (fp > 0.001) { drawFinAura(fin.s, fp); drawSansPose(fp, sansT); }
   else drawIdle(g0, spr, sprBlink, motion, sansT, SANS_X, SANS_Y, SK);
   const [ex, ey] = IDLE_BREATHE.off(13, sansT);   // 빛나는 눈도 머리를 따라간다
-  g0.save(); g0.translate(ex * SK, ey * SK); drawGlow(); g0.restore();
+  const [gx, gy] = fp >= 0.3 ? poseEyeShift() : [0, 0];
+  g0.save(); g0.translate(ex * SK + gx, ey * SK + gy); drawGlow(); g0.restore();
   if (sayEye && sayEye.opened) {   // 눈을 뜬 순간 눈 둘레가 번쩍인다
     const age = sayEye.t - 1.4, bst = clamp01(1 - age / 0.6);
     if (bst > 0) { g0.save(); g0.globalAlpha = bst * 0.85; g0.fillStyle = '#d8f8ff'; g0.beginPath(); g0.arc(SANS_X + SOCK_CX * SK, SANS_Y + (SOCK_TOP + 5) * SK, 8 + (1 - bst) * 34, 0, Math.PI * 2); g0.fill(); g0.restore(); }
