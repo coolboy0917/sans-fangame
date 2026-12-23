@@ -380,7 +380,7 @@ const SOUNDS = {   // [같은 소리를 다시 낼 수 있는 최소 간격(초)
   crack:  [0.2,  c => { noise(c, 0.08, 0.2, 'highpass', 2500); tone(c, 700, 200, 0.09, 'square', 0.12); }],                   // 게임 오버: 하트에 금이 감
   shatter:[0.4,  c => { noise(c, 0.45, 0.2, 'highpass', 3000); [1320, 990, 740, 550].forEach((f, i) => tone(c, f, 0, 0.09, 'triangle', 0.09, i * 0.05)); }],   // 게임 오버: 하트가 부서짐
   dun:    [0.1,  c => { tone(c, 95, 38, 0.4, 'sine', 0.5); noise(c, 0.22, 0.22, 'lowpass', 420); }],                       // 두둥
-  tak:    [0.1,  c => { noise(c, 0.12, 0.28, 'highpass', 1800); tone(c, 520, 110, 0.1, 'square', 0.15); }],                // 탁
+  slash:  [0.3,  c => { tone(c, 1900, 280, 0.2, 'sawtooth', 0.15); noise(c, 0.18, 0.22, 'highpass', 2400); tone(c, 900, 140, 0.28, 'square', 0.08, 0.03); }],   // 베기
   eye:    [0.5,  c => { tone(c, 520, 1500, 0.45, 'sine', 0.16); tone(c, 784, 2200, 0.45, 'triangle', 0.08, 0.05); }],        // 눈이 빛남
 };
 const sfxLast = {};
@@ -753,87 +753,11 @@ function drawFinaleBeam() {
   g0.beginPath(); g0.arc(B.cx, y1, 30 * grow * (0.4 + 0.6 * fade), 0, Math.PI * 2); g0.fill();
   g0.restore();
 }
-// ===== 샌즈의 '두둥탁' 포즈: 참고 그림을 칸 그대로 옮긴 것 (# 흰색, b 파랑, g 회색, p 분홍, k 검정, . 투명) =====
-const POSE_ART = [
-  "...........kkkkkkkkk...........",
-  ".........kk#########kk.........",
-  "........k#############k........",
-  "........k#############k........",
-  ".......k###############k.......",
-  ".......k##kkk##########k.......",
-  ".......k##kkk##########k.......",
-  ".......k##kkk##k##kkk##k.......",
-  "........k#####kkk#####k........",
-  ".......kk#k#########k#kk.......",
-  ".......k##kkkkkkkkkkk##k.......",
-  ".......k###k#k#k#k#k###k.......",
-  ".......kkk##kkkkkkk##kkk.......",
-  "......kbkkkk#######kkkkbk......",
-  "..kkk.kbbggkkkkkkkkkggbbk.kkk..",
-  "kk###kkbbkgk###k###kgkbbkk###kk",
-  "k##kkbbbbbkgkkk#kkkgkbbbbbkk##k",
-  "kkkbbbbbkbkkk##k##kkkbkbbbbbkkk",
-  "..kkbbbbkbbbk#####kbbbkbbbbkk..",
-  "kk..kkkkbbbbkk###kkbbbbkkkk....",
-  "kk......kbbbk#####kbbbk........",
-  "kk......kbbbkkkkkkkbbbk........",
-  "kk......kkbbkkkkkkkbbkk........",
-  "kk......kkkkkkkkkkkkkkk........",
-  "kk.....kkkkkkkkkkkkkkkkk.......",
-  ".......kkkkkkkk.kkkkkkkk.......",
-  "........kkkkkk...kkkkkk........",
-  "......kkk####k...k####kkk......",
-  "......kppp##kk...kk##pppk......",
-  ".......kkkkk.......kkkkk.......",
-];
-const POSE_PAL = { '#': '#fff', b: '#3f7fd0', g: '#b8b8be', p: '#e98aa8', k: '#000' };
-const POSE_CELL = 2.35;   // 그림 한 칸 = 스프라이트 2.35칸 (서 있는 키를 평소 모습에 맞춘다)
-const poseCv = document.createElement('canvas'); poseCv.width = POSE_ART[0].length; poseCv.height = POSE_ART.length;
-POSE_ART.forEach((row, y) => { const x = poseCv.getContext('2d'); [...row].forEach((c, i) => { if (c === 'k' && y >= 23 && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => (POSE_ART[y + dy]?.[i + dx] ?? '.') === '.')) c = '#';   // 검은 바지는 검은 배경에 묻히므로 가장자리를 흰색으로
-  if (POSE_PAL[c]) { x.fillStyle = POSE_PAL[c]; x.fillRect(i, y, 1, 1); } }); });
-[5, 6].forEach(y => { const x = poseCv.getContext('2d'); x.fillStyle = '#000'; x.fillRect(18, y, 3, 1); });   // 빛나는 쪽 눈은 감지 않고 뜬 눈구멍으로
-function poseEyeShift() {   // 빛나는 눈을 평소 그림의 눈 자리에서 포즈 그림의 눈 자리로 옮기는 거리
-  const k = POSE_CELL * SK, x = SANS_X + 27 * SK - poseCv.width * k / 2, y = SANS_Y + 73 * SK - poseCv.height * k;
-  return [x + 19.5 * k - (SANS_X + SOCK_CX * SK), y + 6.5 * k - (SANS_Y + (SOCK_TOP + 5) * SK)];
-}
-function drawSansPose(p, t) {
-  const a = clamp01(p / 0.6), dy = breatheDy(t);   // 손을 올리거나 내릴 때는 평소 모습과 서서히 겹친다
-  if (a < 1) { g0.save(); g0.globalAlpha = 1 - a; drawIdle(g0, spr, sprBlink, IDLE_BREATHE, t, SANS_X, SANS_Y, SK); g0.restore(); }
-  const k = POSE_CELL * SK, w = poseCv.width * k, h = poseCv.height * k;
-  g0.save(); g0.globalAlpha = a; g0.imageSmoothingEnabled = false;
-  const x = SANS_X + 27 * SK - w / 2, y = SANS_Y + 73 * SK - h + dy * SK;
-  g0.drawImage(poseCv, x, y, w, h);
-  g0.restore();
-}
-function drawFinAura(s, p) {   // 포즈 뒤에서 퍼지는 빛줄기
-  const cx = SANS_X + 27 * SK, cy = SANS_Y + 38 * SK, now = performance.now() / 1000;
-  g0.save(); g0.globalCompositeOperation = 'lighter'; g0.fillStyle = '#6fd0ff';
-  for (let i = 0; i < 14; i++) {
-    const a = i * Math.PI * 2 / 14 + now * 0.25, len = 150 + 40 * Math.sin(now * 5 + i * 1.7);
-    g0.globalAlpha = 0.1 * clamp01(p) * (0.6 + 0.4 * Math.sin(now * 9 + i));
-    g0.beginPath(); g0.moveTo(cx, cy); g0.lineTo(cx + Math.cos(a - 0.07) * len, cy + Math.sin(a - 0.07) * len); g0.lineTo(cx + Math.cos(a + 0.07) * len, cy + Math.sin(a + 0.07) * len); g0.fill();
-  }
-  g0.restore();
-}
-function drawFinText(s) {   // '두둥' '탁!' 효과 글자
-  const items = [['두둥', FIN.poseAt, 0.9, SANS_X - 52, SANS_Y + 58, -0.22], ['탁!', FIN.tak, 1.2, SANS_X + 55 * SK + 52, SANS_Y + 96, 0.16]];
-  g0.save(); g0.textAlign = 'center'; g0.textBaseline = 'middle'; g0.lineJoin = 'round';
-  for (const [txt, t0, len, x, y, rot] of items) {
-    const a = s - t0; if (a < 0 || a > len) continue;
-    const pop = 1 + 0.7 * Math.max(0, 1 - a / 0.16);
-    g0.save(); g0.translate(x, y); g0.rotate(rot); g0.scale(pop, pop); g0.globalAlpha = clamp01((len - a) / 0.25);
-    g0.font = 'bold 34px sans-serif'; g0.lineWidth = 6; g0.strokeStyle = '#000'; g0.strokeText(txt, 0, 0); g0.fillStyle = txt === '탁!' ? '#ffe23a' : '#ffffff'; g0.fillText(txt, 0, 0);
-    g0.restore();
-  }
-  g0.restore();
-}
 function fxFinale(dt) {   // 충전하는 빛, 쏠 때의 번쩍임, 방패에 튀는 불꽃, 부서지는 조각의 반짝임
   const f = opn && opn.fin; if (!f) { fx.fin = -1; return; }
   const s = f.s, was = fx.fin < 0 ? s - dt : fx.fin; fx.fin = s;
   const at = t => was < t && s >= t, B = finBlaster(s), cx = IN.x + IN.w / 2, cy = IN.y + IN.h / 2, sy = cy - SHIELD_D - 3;
   const mouth = B ? B.cy + 38 : BOX.y;
-  if (at(FIN.poseAt)) { fx.shake = Math.max(fx.shake, 0.3); fxRing(SANS_X + 27 * SK, SANS_Y + 38 * SK, '#8fe3ff', 100, 0.45); fx.flash = Math.max(fx.flash, 0.3); }
-  if (at(FIN.tak)) { fx.shake = Math.max(fx.shake, 0.45); fxRing(SANS_X + 27 * SK, SANS_Y + 38 * SK, '#ffffff', 130, 0.4); fx.flash = Math.max(fx.flash, 0.5); }
   if (B && s > FIN.charge0 && s < FIN.fire) {
     const q = B.charge; fxGather(cx, mouth, '#8fe3ff', dt * (1 + q * 3)); fxGather(cx, mouth, '#ffffff', dt * q * 2);
     if (Math.random() < q) fx.shake = Math.max(fx.shake, 0.04 + q * 0.12);
@@ -848,7 +772,7 @@ function fxFinale(dt) {   // 충전하는 빛, 쏠 때의 번쩍임, 방패에 �
 }
 function drawShield() {
   const cx = IN.x + IN.w / 2, cy = IN.y + IN.h / 2, len = 32, th = 4;
-  if (opn && opn.fin && shield === 0 && opn.fin.s >= FIN.fire) { drawFinShield(opn.fin.s, cx, cy - SHIELD_D); return; }
+  if (opn && opn.fin && (opn.fin.s >= FIN.shatter0 || shield === 0 && opn.fin.s >= FIN.fire)) { drawFinShield(opn.fin.s, cx, cy - SHIELD_D); return; }
   g0.fillStyle = shieldFlash > 0 ? '#ffffff' : '#3a7bff';
   if (shield === 0) g0.fillRect(cx - len / 2, cy - SHIELD_D - th / 2, len, th);
   else if (shield === 2) g0.fillRect(cx - len / 2, cy + SHIELD_D - th / 2, len, th);
@@ -1207,14 +1131,13 @@ function orangeSection(O) {   // 주황 뼈벽: 옆 벽과 위아래 벽이 번�
   return O + end + 0.2;
 }
 // --- 마지막) 오프닝의 끝: 초록 영혼. 위에서 아래를 보는 블래스터가 1.4초 동안 기를 모아 쏜다. 방패(위쪽)로 막지 못하면 바로 죽고,
-//     막으면 방패가 서서히 갈라져 부서진다. 그동안 샌즈는 눈을 빛내며 '두둥탁' 포즈. 방패가 사라지면 포즈를 풀고 손을 주머니에 넣은 뒤 아주 느린 뼈가 내려온다 ---
-const FIN = { slide: 0.5, poseAt: 0.1, tak: 0.5, charge0: 0.4, charge: 1.4, beam: 1.8, shatter: 1.4, ret: 1.7, wait: 0.5, boneV: 26, boneLen: 56, beamW: 30 };
+//     막으면 방패가 서서히 갈라져 부서진다. 샌즈는 눈동자가 사라진다. 그 뒤 아주 느린 뼈가 내려오고 화면이 하트로 확대되며, 타이밍을 맞추면 뼈가 두 동강 난다 ---
+const FIN = { slide: 0.5, eyesAt: 0.1, charge0: 0.4, charge: 1.4, beam: 1.8, shatter: 1.4, wait: 0.6, boneV: 9, boneLen: 56, beamW: 30, zoom: 3.6, sweep: 2.4, good: 0.09, fly: 0.25 };
 FIN.fire = FIN.charge0 + FIN.charge;       // 쏘기 시작
 FIN.beamEnd = FIN.fire + FIN.beam;         // 광선이 끝남 (이때까지 방패가 위를 막고 있어야 한다)
 FIN.shatter0 = FIN.beamEnd - 0.2;          // 방패가 흩어지기 시작
-FIN.gone = FIN.shatter0 + FIN.shatter;     // 방패가 다 사라짐 → 포즈를 풀고 하트가 빨강으로
-FIN.retEnd = FIN.gone + FIN.ret;           // 손이 주머니로 다 들어감
-FIN.boneAt = FIN.retEnd + FIN.wait;        // 느린 뼈가 나옴
+FIN.gone = FIN.shatter0 + FIN.shatter;     // 방패가 다 사라짐 (하트는 초록 그대로)
+FIN.boneAt = FIN.gone + FIN.wait;          // 아주 느린 뼈가 나옴
 function openFinale() {
   bones.length = 0; blasters.length = 0; opn.fly = null; opn.spin = null; opn.floor = null; plats.length = 0; gdir = 0;
   setSoul('green'); shield = [1, 2, 3][Math.floor(Math.random() * 3)];   // 처음엔 위가 아닌 쪽을 향해 있어서, 위로 돌려야 막는다
@@ -1224,32 +1147,81 @@ function openFinale() {
 function updateFinale(dt) {
   const f = opn.fin, was = f.s; f.s += dt;
   const at = t => was < t && f.s >= t;
-  if (at(FIN.poseAt)) { sfx('dun'); f.eye = eyeMode; if (eyeMode !== 'glow') setEyes('glow'); sfx('eye'); }
-  if (at(FIN.tak)) sfx('tak');
+  if (at(FIN.eyesAt)) { sfx('dun'); f.eye = eyeMode; if (eyeMode !== 'none') setEyes('none'); }   // 눈동자가 사라진다
   if (at(FIN.charge0)) sfx('charge');
   if (at(FIN.fire)) sfx('fire');
   [FIN.fire + 0.5, FIN.fire + 0.95, FIN.fire + 1.35].forEach(t => { if (at(t)) sfx('crack'); });
   if (at(FIN.shatter0)) sfx('shatter');
   if (f.s >= FIN.fire && f.s < FIN.beamEnd && shield !== 0 && !f.dead) { f.dead = true; hurtSoul(MAXHP * 2); return; }   // 막지 못했다: 바로 게임 오버
-  if (at(FIN.gone)) {   // 방패가 사라지면 하트는 자유로워지고, 샌즈는 포즈를 푼다
-    setSoul('red'); opn.fly = []; if (eyeMode !== f.eye) setEyes(f.eye);
+  if (at(FIN.gone)) opn.fly = [];
+  if (at(FIN.boneAt)) sfx('bone');
+  if (f.s < FIN.boneAt) return;
+  const u = finCursor(f.s);
+  if (demo && f.press === undefined && u >= 0.5) finPress();   // 보기(시연)는 알아서 맞춘다
+  if (f.press !== undefined && finGood(f.press)) { const hit = f.press + FIN.fly; if (at(hit)) { sfx('crack'); sfx('shatter'); enemyT = Math.min(enemyT, 2.8); } return; }
+  if (!f.dead && f.s >= FIN.boneAt + finFall() / FIN.boneV) { f.dead = true; hurtSoul(MAXHP * 2); }   // 뼈가 하트에 닿았다
+}
+// --- 마지막 뼈와 타이밍 맞추기. 모두 시간(s)과 누른 순간(press)만으로 정해져서 관전 화면에서도 같다 ---
+const finFall = () => IN.h / 2 - HH / 2 + 2 * HS;                       // 뼈가 나와서 하트에 닿기까지 내려오는 거리
+const finBarAt = () => FIN.boneAt + finFall() / 2 / FIN.boneV;          // 반쯤 왔을 때 타이밍 바가 나온다
+const finCursor = s => (s - finBarAt()) / FIN.sweep;                    // 바 위의 커서 위치 0~1
+const finGood = press => Math.abs(finCursor(press) - 0.5) <= FIN.good;
+const finBoneY = s => IN.y - BONE_W + Math.min(finFall(), (s - FIN.boneAt) * FIN.boneV);
+function finPress() {
+  const f = opn && opn.fin; if (!f || f.dead || f.press !== undefined) return;
+  const u = finCursor(f.s); if (u < 0 || u > 1) return;
+  f.press = f.s; if (finGood(f.press)) sfx('slash'); else sfx('move');
+}
+function finZoom(s) {   // 뼈가 내려오는 동안 하트 쪽으로 확대 (0 = 평소, 1 = 다 확대)
+  const f = opn && opn.fin; if (!f || s < FIN.boneAt) return 0;
+  let k = clamp01((s - FIN.boneAt) / 1.3);
+  if (f.press !== undefined && finGood(f.press)) k = Math.min(k, 1 - clamp01((s - f.press - 1.5) / 0.8));
+  return k * k * (3 - 2 * k);
+}
+function drawFinBone() {
+  const f = opn && opn.fin; if (!f || f.s < FIN.boneAt || (state !== 'enemy' && state !== 'live')) return;
+  const s = f.s, cx = IN.x + IN.w / 2, half = FIN.boneLen / 2;
+  const good = f.press !== undefined && finGood(f.press), hit = good ? f.press + FIN.fly : Infinity;
+  g0.save(); g0.beginPath(); g0.rect(IN.x, IN.y, IN.w, IN.h); g0.clip();
+  if (s < hit) drawBoneRect(cx - half, finBoneY(s), FIN.boneLen, BONE_W, 'white');
+  else {   // 두 동강: 양옆으로 튕겨 나가 하트를 빗나간다
+    const t = s - hit, y = finBoneY(hit);
+    for (const side of [-1, 1]) {
+      g0.save(); g0.translate(cx + side * (half / 2 + 8 * clamp01(t / 0.08) + 34 * t), y + BONE_W / 2 + FIN.boneV * t + 28 * t * t); g0.rotate(side * 1.5 * t);
+      drawBoneRect(-half / 2, -BONE_W / 2, half - 1, BONE_W, 'white'); g0.restore();
+    }
   }
-  if (at(FIN.boneAt) && opn.fly) {   // 하트 쪽으로, 위에서 아주 느리게
-    const x = Math.max(IN.x, Math.min(IN.x + IN.w - FIN.boneLen, Math.round(heart.x + HW / 2 - FIN.boneLen / 2)));
-    opn.fly.push({ type: 'white', x, y: IN.y - BONE_W, w: FIN.boneLen, h: BONE_W, vx: 0, vy: FIN.boneV }); sfx('bone');
+  g0.restore();
+  if (good && s < hit + 0.35) {   // 아래에서 뼈를 향해 솟는 베기
+    const t = s - f.press, q = clamp01(t / FIN.fly), y1 = IN.y + IN.h, y2 = finBoneY(Math.min(s, hit)) - 8, tip = y1 + (y2 - y1) * q;
+    g0.save(); g0.globalCompositeOperation = 'lighter'; g0.globalAlpha = 1 - clamp01((s - hit) / 0.35);
+    for (const [w, col] of [[9, '#1b6dff'], [5, '#8fe3ff'], [2, '#ffffff']]) { g0.fillStyle = col; g0.beginPath(); g0.moveTo(cx - w, y1); g0.lineTo(cx, tip - 6); g0.lineTo(cx + w, y1); g0.fill(); }
+    if (s >= hit) { const a = s - hit, y = finBoneY(hit) + BONE_W / 2; g0.strokeStyle = '#fff'; g0.lineWidth = 2.5; g0.beginPath(); g0.moveTo(cx - 34 - a * 40, y + 9); g0.lineTo(cx + 34 + a * 40, y - 9); g0.stroke(); }
+    g0.restore();
   }
+}
+function drawFinTiming() {   // 화면 아래의 타이밍 맞추기 (확대와 상관없이 화면 좌표)
+  const f = opn && opn.fin; if (!f || f.s < finBarAt() || (state !== 'enemy' && state !== 'live')) return;
+  const done = f.press !== undefined, u = finCursor(done ? f.press : f.s);
+  if (done ? f.s > f.press + 1 : u > 1) return;
+  const w = Math.min(view.w - 48, 440), h = 44, x = (view.w - w) / 2, y = Math.round(view.h * 0.76), good = done && finGood(f.press);
+  g0.save();
+  g0.fillStyle = '#000'; g0.fillRect(x - 4, y - 4, w + 8, h + 8);
+  g0.fillStyle = '#fff'; g0.fillRect(x - 3, y - 3, w + 6, h + 6); g0.fillStyle = '#000'; g0.fillRect(x, y, w, h);
+  g0.fillStyle = '#7a1d1d'; g0.fillRect(x + w * 0.25, y, w * 0.5, h);
+  g0.fillStyle = '#8a6a10'; g0.fillRect(x + w * (0.5 - FIN.good * 1.8), y, w * FIN.good * 3.6, h);
+  g0.fillStyle = '#2fbf4a'; g0.fillRect(x + w * (0.5 - FIN.good), y, w * FIN.good * 2, h);
+  g0.fillStyle = done && Math.floor(performance.now() / 70) % 2 ? '#000' : '#fff'; g0.fillRect(x + w * clamp01(u) - 4, y - 8, 8, h + 16);
+  g0.textAlign = 'center'; g0.textBaseline = 'middle'; g0.font = 'bold 18px sans-serif'; g0.lineWidth = 4; g0.strokeStyle = '#000';
+  const txt = done ? (good ? '성공!' : '빗나감…') : TOUCH ? '초록 칸에서 Z!' : '초록 칸에서 Z / Enter!';
+  g0.strokeText(txt, view.w / 2, y - 22); g0.fillStyle = done ? (good ? '#ffe23a' : '#ff4a4a') : '#ffffff'; g0.fillText(txt, view.w / 2, y - 22);
+  g0.restore();
 }
 function finaleSection(F) {
   OPEN_EVENTS.push([F, () => openFinale()]);
-  return F + FIN.boneAt + (IN.h + BONE_W) / FIN.boneV + 0.4;
+  return F + FIN.boneAt + finFall() / FIN.boneV + 0.6;
 }
 const easeOutBack = u => { const c1 = 2.2, c3 = c1 + 1; return 1 + c3 * Math.pow(u - 1, 3) + c1 * Math.pow(u - 1, 2); };
-function finPose(s) {   // 샌즈의 포즈 정도: 0 (손이 주머니 안) ~ 1 (두둥탁)
-  if (s < FIN.poseAt) return 0;
-  if (s < FIN.gone) return easeOutBack(Math.min(1, (s - FIN.poseAt) / 0.4));
-  const q = Math.min(1, (s - FIN.gone) / FIN.ret);
-  return 1 - q * q * (3 - 2 * q);
-}
 // 연습에서 고를 수 있는 부분들 (p1~p10, all 은 처음부터 끝까지)
 const PARTS = {
   p1: { name: '① 솟는 뼈', build: () => riseSection(1.5, 0) + 0.8 },
@@ -2049,6 +2021,7 @@ function confirmSub() {
   }
 }
 function onKey(k) {
+  if (state === 'enemy' && opn && opn.fin && (k === 'z' || k === 'enter' || k === ' ')) { finPress(); return; }
   const L = k === 'arrowleft' || k === 'a', R = k === 'arrowright' || k === 'd';
   const U = k === 'arrowup' || k === 'w', D = k === 'arrowdown' || k === 's';
   const OK = k === 'z' || k === 'enter', NO = k === 'x';
@@ -2121,7 +2094,7 @@ cv.addEventListener('click', e => {
   if (state === 'title') { const i = titleAt(x - SCN_X, y - SCN_Y); if (i >= 0) { titleIdx = i; confirmTitle(); } return; }
   if (state === 'start') { goTitle(); return; }
   if (state === 'menu') { const i = btnAt(x, y); if (i >= 0) { menuIdx = i; confirmMenu(); } }
-  else if (state === 'text') onKey('z');
+  else if (state === 'text' || state === 'enemy' && opn && opn.fin) onKey('z');
 });
 
 function wrapText(str, maxW) {
@@ -2999,7 +2972,13 @@ function draw() {
   g0.fillStyle = '#000';
   g0.fillRect(0, 0, CW, CH);
   const scene = state === 'intro' || state === 'hall' || state === 'title' || state === 'start' || state === 'rank' || state === 'over';
-  if (!scene) { const [sx, sy] = fxOffset(); g0.setTransform(1, 0, 0, 1, sx - view.x, sy - view.y); }
+  if (!scene) {
+    const [sx, sy] = fxOffset(), k = opn && opn.fin ? finZoom(opn.fin.s) : 0;
+    if (k > 0) {   // 하트를 화면 가운데로 두고 확대
+      const z = 1 + (FIN.zoom - 1) * k, px = view.x + view.w / 2 + (IN.x + IN.w / 2 - view.x - view.w / 2) * k, py = view.y + view.h / 2 + (IN.y + IN.h / 2 + 12 - view.y - view.h / 2) * k;
+      g0.setTransform(z, 0, 0, z, view.w / 2 - px * z + sx, view.h / 2 - py * z + sy);
+    } else g0.setTransform(1, 0, 0, 1, sx - view.x, sy - view.y);
+  }
   g0.imageSmoothingEnabled = false;
   if (scene) {   // 이 장면들은 화면 가운데 360×504 자리에
     g0.save(); g0.translate(SCN_X, SCN_Y);
@@ -3017,18 +2996,15 @@ function draw() {
   setLook(lookUp ? 1 : 0);
   const closedEye = (sayEye && sayEye.t >= 0.4 && sayEye.t < 1.4) || shutPage;   // 눈을 감고 있는 동안
   const motion = closedEye ? { off: IDLE_BREATHE.off, blink: () => true } : lookUp ? { off: (y) => [0, y <= 24 ? -1 : 0], blink: () => false } : IDLE_BREATHE;
-  const fin = opn && opn.fin, fp = fin ? finPose(fin.s) : 0;
-  if (fp > 0.001) { drawFinAura(fin.s, fp); drawSansPose(fp, sansT); }
-  else drawIdle(g0, spr, sprBlink, motion, sansT, SANS_X, SANS_Y, SK);
+  const fin = opn && opn.fin;
+  drawIdle(g0, spr, sprBlink, motion, sansT, SANS_X, SANS_Y, SK);
   const [ex, ey] = IDLE_BREATHE.off(13, sansT);   // 빛나는 눈도 머리를 따라간다
-  const [gx, gy] = fp >= 0.3 ? poseEyeShift() : [0, 0];
-  g0.save(); g0.translate(ex * SK + gx, ey * SK + gy); drawGlow(); g0.restore();
+  g0.save(); g0.translate(ex * SK, ey * SK); drawGlow(); g0.restore();
   if (sayEye && sayEye.opened) {   // 눈을 뜬 순간 눈 둘레가 번쩍인다
     const age = sayEye.t - 1.4, bst = clamp01(1 - age / 0.6);
     if (bst > 0) { g0.save(); g0.globalAlpha = bst * 0.85; g0.fillStyle = '#d8f8ff'; g0.beginPath(); g0.arc(SANS_X + SOCK_CX * SK, SANS_Y + (SOCK_TOP + 5) * SK, 8 + (1 - bst) * 34, 0, Math.PI * 2); g0.fill(); g0.restore(); }
   }
   g0.restore();
-  if (fin) drawFinText(fin.s);
 
   // 상자: 흰 테두리 + 검은 안쪽 (메뉴일 땐 넓고, 공격일 땐 정사각형)
   const mix = k => Math.round(MBOX[k] + (BOX[k] - MBOX[k]) * boxT);
@@ -3048,6 +3024,7 @@ function draw() {
   drawBlasters();
   drawFinaleBlaster();
   drawFinaleBeam();
+  drawFinBone();
   drawSpin();
   drawFx();
   if (state === 'enemy') drawTrail();
@@ -3061,6 +3038,8 @@ function draw() {
   if (!view.zoom) drawButtons();
   if (state === 'speech') drawSayBubble();
   if (TOUCH && state === 'pick') { g0.fillStyle = '#000'; g0.fillRect(view.x, view.y, view.w, view.h); drawPick(); }
+  g0.setTransform(1, 0, 0, 1, -view.x, -view.y);   // 여기부터는 확대하지 않는다
+  if (opn && opn.fin) { g0.save(); g0.translate(view.x, view.y); drawFinTiming(); g0.restore(); }
   if (demo) drawDemoLabel();
 }
 
@@ -3488,7 +3467,7 @@ function castFrame(k) {
   if (opn && state === 'enemy') {
     const o = f.o = {};
     if (opn.spin) o.sp = Math.round(opn.spin.s * 100) / 100;
-    if (opn.fin) o.fi = Math.round(opn.fin.s * 100) / 100;
+    if (opn.fin) { o.fi = Math.round(opn.fin.s * 100) / 100; if (opn.fin.press !== undefined) o.fp = Math.round(opn.fin.press * 100) / 100; }
     if (opn.floor) o.fl = [Math.round(opn.floor.s * 100) / 100, opn.floor.sweeps.map(w => n(w.ox))];
     if (opn.fly) o.y = opn.fly.map(b => [n(b.x), n(b.y), n(b.w), n(b.h), b.type]);
     if (plats.length) o.pl = plats.map(p => [n(p.x), n(p.y), p.w]);
@@ -3554,7 +3533,7 @@ function liveApply(f) {
   fill(shots, (f.sh || []).map(([x, y]) => ({ x, y })));
   fill(blasters, (f.bl || []).map(([side, tgt, t]) => ({ side, tgt, t })));
   const o = f.o;
-  opn = o ? { t: 0, fin: o.fi === undefined ? null : { s: o.fi }, spin: o.sp === undefined ? null : { s: o.sp }, floor: o.fl ? { s: o.fl[0], sweeps: o.fl[1].map(ox => ({ ox })) } : null, fly: o.y ? o.y.map(([x, y, w, h, type]) => ({ x, y, w, h, type })) : null } : null;
+  opn = o ? { t: 0, fin: o.fi === undefined ? null : { s: o.fi, press: o.fp }, spin: o.sp === undefined ? null : { s: o.sp }, floor: o.fl ? { s: o.fl[0], sweeps: o.fl[1].map(ox => ({ ox })) } : null, fly: o.y ? o.y.map(([x, y, w, h, type]) => ({ x, y, w, h, type })) : null } : null;
   fill(plats, o && o.pl ? o.pl.map(([x, y, w]) => ({ x, y, w })) : []);
   if (o) fill(OPEN_RISES, o.r.map(([d, h, warn, up, hold, down, since]) => ({ d, h, warn, up, hold, down, at: -since })));
   if (f.say) { sayI = f.say[0]; sayShown = f.say[1]; sayEye = f.say[2] ? { t: f.say[2][0], opened: !!f.say[2][1] } : null; sayPages = f.say[3] ? FIGHT_INTRO : []; }
