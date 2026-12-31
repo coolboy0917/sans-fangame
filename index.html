@@ -636,7 +636,24 @@ function drawHP() {
 const SHOT_SPEED = 330, SHOT_CD = 0.2;
 const SPEAR_SPEED = 40 * K, SHIELD_D = 24, SPEAR_DMG = 6;
 
+// ===== 난이도 5단계 (3 = 보통 = 원래 그대로). speed: 전투 전체의 빠르기, dmg: 받는 피해, good: 마지막 타이밍 초록 칸의 반폭 =====
+const LEVELS = [
+  { name: '아주 쉬움', speed: 0.8,  dmg: 0.4,  good: 0.14 },
+  { name: '쉬움',     speed: 0.9,  dmg: 0.65, good: 0.115 },
+  { name: '보통',     speed: 1,    dmg: 1,    good: 0.09 },
+  { name: '어려움',   speed: 1.1,  dmg: 1.5,  good: 0.065 },
+  { name: '아주 어려움', speed: 1.2, dmg: 2.2,  good: 0.045 },
+];
+const NORMAL = 2;
+let level = NORMAL, dmgLeft = 0;   // dmgLeft: 배율 때문에 1이 안 되어 남겨 둔 피해
+try { const v = +(localStorage.getItem('sans.level') ?? NORMAL); if (LEVELS[v]) level = v; } catch (e) {}
+function setLevel(v) { level = (v + LEVELS.length) % LEVELS.length; dmgLeft = 0; try { localStorage.setItem('sans.level', level); } catch (e) {} sfx('select'); }
+
 function hurtSoul(n) {
+  if (n < MAXHP) {   // 한 번에 죽는 공격은 난이도와 상관없다
+    dmgLeft += n * LEVELS[level].dmg; n = Math.floor(dmgLeft + 1e-9); dmgLeft -= n;
+    if (n <= 0) { hitFlash = 0.25; return; }
+  }
   hp -= n; hitFlash = 0.25; sfx('hit'); onDamage(Math.min(n, n + hp));
   if (hp <= 0 && demo) { hp = 1; return; }   // 보기(시연)는 죽지 않는다
   if (hp <= 0) {
@@ -1132,7 +1149,7 @@ function orangeSection(O) {   // 주황 뼈벽: 옆 벽과 위아래 벽이 번�
 }
 // --- 마지막) 오프닝의 끝: 초록 영혼. 위에서 아래를 보는 블래스터가 1.4초 동안 기를 모아 쏜다. 방패(위쪽)로 막지 못하면 바로 죽고,
 //     막으면 방패가 서서히 갈라져 부서진다. 샌즈는 눈동자가 사라진다. 그 뒤 아주 느린 뼈가 내려오고 화면이 하트로 확대되며, 타이밍을 맞추면 뼈가 두 동강 난다 ---
-const FIN = { slide: 0.5, eyesAt: 0.1, charge0: 0.4, charge: 1.4, beam: 1.8, shatter: 1.4, wait: 0.6, boneV: 9, boneLen: 56, beamW: 30, zoom: 3.6, sweep: 2.4, good: 0.09, fly: 0.25 };
+const FIN = { slide: 0.5, eyesAt: 0.1, charge0: 0.4, charge: 1.4, beam: 1.8, shatter: 1.4, wait: 0.6, boneV: 9, boneLen: 56, beamW: 30, zoom: 3.6, sweep: 2.4, fly: 0.25 };
 FIN.fire = FIN.charge0 + FIN.charge;       // 쏘기 시작
 FIN.beamEnd = FIN.fire + FIN.beam;         // 광선이 끝남 (이때까지 방패가 위를 막고 있어야 한다)
 FIN.shatter0 = FIN.beamEnd - 0.2;          // 방패가 흩어지기 시작
@@ -1165,7 +1182,7 @@ function updateFinale(dt) {
 const finFall = () => IN.h / 2 - HH / 2 + 2 * HS;                       // 뼈가 나와서 하트에 닿기까지 내려오는 거리
 const finBarAt = () => FIN.boneAt + finFall() / 2 / FIN.boneV;          // 반쯤 왔을 때 타이밍 바가 나온다
 const finCursor = s => (s - finBarAt()) / FIN.sweep;                    // 바 위의 커서 위치 0~1
-const finGood = press => Math.abs(finCursor(press) - 0.5) <= FIN.good;
+const finGood = press => Math.abs(finCursor(press) - 0.5) <= LEVELS[level].good;
 const finBoneY = s => IN.y - BONE_W + Math.min(finFall(), (s - FIN.boneAt) * FIN.boneV);
 function finPress() {
   const f = opn && opn.fin; if (!f || f.dead || f.press !== undefined) return;
@@ -1209,8 +1226,8 @@ function drawFinTiming() {   // 화면 아래의 타이밍 맞추기 (확대와 
   g0.fillStyle = '#000'; g0.fillRect(x - 4, y - 4, w + 8, h + 8);
   g0.fillStyle = '#fff'; g0.fillRect(x - 3, y - 3, w + 6, h + 6); g0.fillStyle = '#000'; g0.fillRect(x, y, w, h);
   g0.fillStyle = '#7a1d1d'; g0.fillRect(x + w * 0.25, y, w * 0.5, h);
-  g0.fillStyle = '#8a6a10'; g0.fillRect(x + w * (0.5 - FIN.good * 1.8), y, w * FIN.good * 3.6, h);
-  g0.fillStyle = '#2fbf4a'; g0.fillRect(x + w * (0.5 - FIN.good), y, w * FIN.good * 2, h);
+  g0.fillStyle = '#8a6a10'; g0.fillRect(x + w * (0.5 - LEVELS[level].good * 1.8), y, w * LEVELS[level].good * 3.6, h);
+  g0.fillStyle = '#2fbf4a'; g0.fillRect(x + w * (0.5 - LEVELS[level].good), y, w * LEVELS[level].good * 2, h);
   g0.fillStyle = done && Math.floor(performance.now() / 70) % 2 ? '#000' : '#fff'; g0.fillRect(x + w * clamp01(u) - 4, y - 8, 8, h + 16);
   g0.textAlign = 'center'; g0.textBaseline = 'middle'; g0.font = 'bold 18px sans-serif'; g0.lineWidth = 4; g0.strokeStyle = '#000';
   const txt = done ? (good ? '성공!' : '빗나감…') : TOUCH ? '초록 칸에서 Z!' : '초록 칸에서 Z / Enter!';
@@ -1870,7 +1887,8 @@ const BTN = { w: 110, h: 42, y: 548, xs: [54, 206, 366, 518] };   // 참고 화�
 const btnX = i => BTN.xs[i];
 
 let state = 'title';         // 'title' | 'intro' | 'start' | 'menu' | 'sub' | 'text' | 'enemy'   (title: 시작/연습 고르기, intro: 시작을 누르면 나오는 오프닝)
-const TITLE_ITEMS = ['시작', '연습', '보기', '관전', '랭킹'];
+const TITLE_ITEMS = ['시작', '연습', '보기', '관전', '랭킹', '난이도'];
+const LEVEL_ITEM = 5;
 let titleIdx = 0;
 const uiBar = document.querySelector('.ui');
 function goTitle() { demo = false; castStop(); liveStop(); setAttack('off'); run = null; streak = 0; streakBest = 0; state = 'title'; titleIdx = 0; uiBar.style.display = 'none'; }
@@ -1922,7 +1940,7 @@ function startIntro() {
   if (eyeMode !== 'normal') setEyes('normal');   // 오프닝의 샌즈는 눈이 있는 모습
   sansTint = tintSans(spr); sansTintBlink = tintSans(sprBlink);
 }   // 시작 → 오프닝 → 샌즈 전투
-function confirmTitle() { [openModePanel, startPractice, startDemo, openLivePanel, () => openRankPanel()][titleIdx](); }
+function confirmTitle() { [openModePanel, startPractice, startDemo, openLivePanel, () => openRankPanel(), () => setLevel(level + 1)][titleIdx](); }
 let menuIdx = 0, subIdx = 0, subList = [], subType = '';
 let msgFull = '* 샌즈가 길을 막아섰다.', msgShown = 999, afterText = null;
 let enemyT = 0, dodgeT = 0;
@@ -2042,6 +2060,7 @@ function onKey(k) {
     return;
   }
   if (state === 'title') {
+    if (titleIdx === LEVEL_ITEM && (L || R)) { setLevel(level + (L ? -1 : 1)); return; }   // 난이도 칸에서는 좌우로 바꾼다
     if (U || L) titleIdx = (titleIdx + TITLE_ITEMS.length - 1) % TITLE_ITEMS.length;
     if (D || R) titleIdx = (titleIdx + 1) % TITLE_ITEMS.length;
     if (OK) confirmTitle();
@@ -2076,7 +2095,7 @@ function btnAt(x, y) {
   for (let i = 0; i < 4; i++) if (x >= btnX(i) && x <= btnX(i) + BTN.w) return i;
   return -1;
 }
-const TITLE_Y = [250, 296, 342, 388, 434], TITLE_W = 150, TITLE_H = 36;
+const TITLE_Y = [232, 274, 316, 358, 400, 448], TITLE_W = 250, TITLE_H = 36;
 const titleAt = (x, y) => TITLE_Y.findIndex(ty => x >= (SW - TITLE_W) / 2 && x <= (SW + TITLE_W) / 2 && y >= ty && y <= ty + TITLE_H);
 cv.addEventListener('mousemove', e => {
   if (state === 'title') { const [mx, my] = canvasPos(e), i = titleAt(mx - SCN_X, my - SCN_Y); if (i >= 0) titleIdx = i; return; }
@@ -2942,8 +2961,8 @@ function drawTitle() {
     g0.fillStyle = '#888'; g0.font = '13px monospace'; g0.fillText('↑↓ 고르기 · Z / Enter 확인', SW / 2, 196);
     TITLE_ITEMS.forEach((t, i) => {
       const sel = i === titleIdx, y = TITLE_Y[i];
-      g0.fillStyle = sel ? '#ffff00' : '#fff'; g0.font = 'bold 22px monospace'; g0.fillText(t, SW / 2 + (sel ? 12 : 0), y + TITLE_H / 2);
-      if (sel) drawHeartAt(SW / 2 - 52, y + (TITLE_H - HH) / 2, '#ff0000');
+      g0.fillStyle = sel ? '#ffff00' : '#fff'; g0.font = 'bold 22px monospace'; g0.fillText(i === LEVEL_ITEM ? '◀ ' + (level + 1) + ' ' + LEVELS[level].name + ' ▶' : t, SW / 2 + (sel ? 12 : 0), y + TITLE_H / 2);
+      if (sel) drawHeartAt(SW / 2 - (i === LEVEL_ITEM ? 122 : 52), y + (TITLE_H - HH) / 2, '#ff0000');
     });
   } else {   // 'start': 본 게임이 들어갈 자리
     g0.fillStyle = '#fff'; g0.font = 'bold 18px monospace'; g0.fillText('* 아직 준비 중입니다.', SW / 2, SH / 2 - 10);
@@ -3239,6 +3258,10 @@ function openModePanel() {   // 시작: 어떤 기록에 도전할지 고른다
     row(btn('뒤로', closePanel))], 'rank', () => goTitle());
 }
 function openResultPanel(title, text, board, entry, after) {
+  if (level !== NORMAL) {   // 랭킹은 공평하게 '보통' 기록만 남긴다
+    showPanel([el('h2', title), el('p', text), el('p', '난이도 ' + (level + 1) + ' ' + LEVELS[level].name + ' · 랭킹은 3 보통에서만 기록돼요'), row(btn('확인', closePanel))], 'result', after);
+    return;
+  }
   const input = el('input', undefined, { maxLength: 12, placeholder: '이름 (12글자까지)', autocomplete: 'off' });
   try { input.value = localStorage.getItem('sansRank.name') || ''; } catch (e) {}
   let sent = false;
@@ -3623,6 +3646,7 @@ function loop(now) {
   // 화면 갱신이 느려져도(프레임이 적어도) 게임 속도는 그대로: 시간을 잘게 나눠 여러 번 갱신한다
   let dt = Math.min(0.5, (now - last) / 1000);
   last = now;
+  if (state === 'enemy') dt *= LEVELS[level].speed;   // 난이도: 전투 중의 모든 것이 함께 빨라지거나 느려진다
   if (demo) {   // 보기: 자동 회피가 1/60초 단위로 앞을 내다보므로, 화면 주사율이 달라도 꼭 그 단위로만 진행한다
     for (demoLeft += dt; demoLeft > 1 / 60 - 1e-4; demoLeft -= 1 / 60) update(1 / 60);
   } else while (dt > 1e-6) { const s = Math.min(dt, 1 / 60); update(s); dt -= s; }
